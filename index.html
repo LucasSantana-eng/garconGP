@@ -9,6 +9,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Garçom">
+<link rel="manifest" href="garcom.webmanifest">
+<link rel="apple-touch-icon" href="assets/garcom-icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -268,7 +270,20 @@ const sb = window.supabase ? window.supabase.createClient(SB_URL, SB_KEY) : null
 let S = null, rev = null, user = null, users = [];
 let view = { name: 'mesas' }, filter = 'todas';
 let cart = [], cartMesa = null, svcOn = true;
+let cartMenuSig = '';
 let busy = false, mutating = false, online = true;
+const PENDING_KEY = 'gg_pending_table_order';
+let pendingOrder = null;
+try {
+  const saved = localStorage.getItem(PENDING_KEY);
+  if (saved) {
+    pendingOrder = JSON.parse(saved);
+    if (!pendingOrder.params || !pendingOrder.params.p_request_id || !Array.isArray(pendingOrder.params.p_items)) throw new Error('Envio pendente inválido');
+  }
+} catch (e) {
+  console.error('Não foi possível recuperar o envio pendente:', e);
+  pendingOrder = { invalid: true };
+}
 const printing = new Set();
 const agents = new Map();
 let presenceCh = null, presenceReady = false, stateCh = null, timers = [];
@@ -290,12 +305,13 @@ function readable(D) {
   D.orders = Array.isArray(D.orders) ? D.orders : [];
   D.seq = D.seq || 1;
   D.mesaInfo = D.mesaInfo && typeof D.mesaInfo === 'object' ? D.mesaInfo : {};
-  D.menu = D.menu || clone(DEF);
+  if (!D.menu || typeof D.menu !== 'object' || Array.isArray(D.menu)) throw new Error('Cardápio do PDV indisponível. Confira a sincronização do caixa.');
   const M = D.menu;
   M.cats = M.cats && typeof M.cats === 'object' ? M.cats : {};
   M.promotionDays = Array.isArray(M.promotionDays) ? M.promotionDays : [3, 4];
   M.promoPrices = M.promoPrices && typeof M.promoPrices === 'object' ? M.promoPrices : {};
   M.customItems = Array.isArray(M.customItems) ? M.customItems : [];
+  M.customFlavors = Array.isArray(M.customFlavors) ? M.customFlavors : [];
   M.ac = Array.isArray(M.ac) ? M.ac : [];
   M.mf = Array.isArray(M.mf) ? M.mf : [4, 4, 4, 4];
   M.pt = Array.isArray(M.pt) ? M.pt : [0, 0, 0, 0];
@@ -340,10 +356,14 @@ function clearClose(orders) {
 }
 function recalc(o, oldSub, oldSvc) {
   const pct = Number(o.svcPct);
-  const rate = oldSvc > 0 ? (Number.isFinite(pct) && pct > 0 ? pct / 100 : oldSub > 0 ? oldSvc / oldSub : 0) : 0;
+  const enabled = o.serviceEnabled === true || (o.serviceEnabled !== false && oldSvc > 0);
+  const rate = enabled ? (Number.isFinite(pct) && pct >= 0 ? pct / 100 : oldSub > 0 ? oldSvc / oldSub : 0) : 0;
   o.sub = +o.items.reduce((s, x) => s + Number(x.qty) * Number(x.price), 0).toFixed(2);
   o.svc = +(o.sub * rate).toFixed(2);
   o.total = +(o.sub + (Number(o.taxa) || 0) + o.svc).toFixed(2);
+  if (Array.isArray(o.tableBatches)) {
+    o.status = o.tableBatches.some(b => b.status === 'PENDENTE' && o.items.some(i => i.tableBatchId === b.id)) ? 'PENDENTE' : 'PRONTO';
+  }
 }
 const itemSig = it => JSON.stringify([it.name, it.price, it.qty, it.det || [], it.obs || '']);
 function createBill(n, orders) {
@@ -438,7 +458,10 @@ async function askAgents() {
 /* Avisa o PDV do caixa na hora, sem esperar a consulta periódica: ele busca o estado e imprime. */
 async function pingPdv() {
   if (!presenceCh || !presenceReady) return;
-  try { await presenceCh.send({ type: 'broadcast', event: 'sync-now', payload: { at: Date.now(), by: user ? user.name : '' } }); } catch (e) { /* o PDV também consulta sozinho */ }
+  try {
+    const status = await presenceCh.send({ type: 'broadcast', event: 'table-order-committed', payload: {} });
+    if (status !== 'ok') console.warn('Aviso imediato ao caixa não confirmado:', status);
+  } catch (e) { console.warn('Não foi possível avisar o caixa imediatamente:', e); }
 }
 const warmBridge = () => { if (user) bridge('table_preview_status', { targetId: 'warmup', jobId: 'warmup' }).catch(() => {}); };
 async function bridge(action, extra) {
@@ -458,6 +481,7 @@ async function printBill(bill) {
   if (!id) return 'sem-agente';
   try {
     const { jobId } = await bridge('table_preview_create', { targetId: id, bill });
+    if (!jobId) throw new Error('O servidor não confirmou a solicitação de impressão.');
     try { await presenceCh.send({ type: 'broadcast', event: 'table-preview', payload: { targetId: id } }); } catch (e) { /* o PDV também consulta a cada 30s */ }
     const end = Date.now() + PRINT_TIMEOUT;
     let wait = 300;
@@ -468,7 +492,7 @@ async function printBill(bill) {
       if (status === 'failed') return 'falhou';
     }
     return 'incerto';
-  } catch (e) { console.error('Pré-conta:', e); return 'falhou'; }
+  } catch (e) { console.error('Pré-conta sem confirmação:', e); return 'incerto'; }
 }
 
 /* ===================== UTIL DE INTERFACE ===================== */
@@ -507,7 +531,7 @@ function setTop(o) {
   t.hidden = false;
   t.innerHTML = (o.back ? '<button class="ico" data-act="back" aria-label="Voltar">←</button>' : '') +
     '<h1>' + esc(o.title) + (o.sub ? '<small>' + esc(o.sub) + '</small>' : '') + '</h1>' +
-    '<div class="dots" id="dots"></div>' +
+    '<div class="dots" id="dots"></div><button class="ico" data-act="install" aria-label="Instalar aplicativo">↓</button>' +
     '<button class="userchip" data-act="menu-user" aria-label="Conta de ' + esc(user.name) + '"><span>' + esc(user.name.split(' ')[0]) + '</span></button>';
   updateDots();
 }
@@ -524,7 +548,7 @@ const pinLen = u => ['ADMIN', 'GERENTE', 'CAIXA'].includes(u.role) ? 8 : 4;
 function renderLogin() {
   setTop(null);
   if (!loginUser) {
-    $('view').innerHTML = '<div class="login"><h1>Quem está atendendo?</h1><p>Escolha seu nome para entrar.</p>' +
+    $('view').innerHTML = '<div class="login"><h1>Quem está atendendo?</h1><p>Escolha seu nome para entrar.</p><button class="link" data-act="install">Instalar aplicativo no celular</button>' +
       (users.length ? '<div class="people">' + users.map(u => '<button class="person" data-act="pick-user" data-id="' + esc(u.id) + '">' + esc(u.name) + '<small>' + esc(u.role === 'GARCOM' ? 'Garçom' : u.role === 'GERENTE' ? 'Gerente' : 'Admin') + '</small></button>').join('') + '</div>'
         : '<div class="empty"><b>Nenhum funcionário encontrado</b>Cadastre os garçons no PDV, em Gestão de Funcionários.</div>') + '</div>';
     return;
@@ -561,8 +585,15 @@ async function startSession(u, save) {
     }).subscribe();
   }
   timers.forEach(clearInterval);
-  timers = [setInterval(poll, 6000), setInterval(() => { if (['mesas', 'mesa'].includes(view.name)) render(); }, 30000), setInterval(updateDots, 3000), setInterval(askAgents, 20000), setInterval(warmBridge, 240000)];
-  if (cart.length === 0) { try { const c = JSON.parse(localStorage.getItem('gg_cart') || 'null'); if (c && c.items && c.items.length) { cart = c.items; cartMesa = c.mesa; } } catch (e) { /* ignora */ } }
+  timers = [setInterval(poll, 6000), setInterval(() => { if (['mesas', 'mesa'].includes(view.name)) render(); }, 30000), setInterval(updateDots, 3000), setInterval(askAgents, 5000), setInterval(warmBridge, 240000)];
+  if (cart.length === 0) { try { const c = JSON.parse(localStorage.getItem('gg_cart') || 'null'); if (c && c.items && c.items.length) { cart = c.items; cartMesa = c.mesa; cartMenuSig = c.menuSig || ''; svcOn = c.service !== false; } } catch (e) { console.error('Não foi possível recuperar o carrinho:', e); toast('Não foi possível recuperar o carrinho salvo.', 'warn'); } }
+  if (pendingOrder && !pendingOrder.invalid) {
+    cart = clone(pendingOrder.params.p_items);
+    cartMesa = pendingOrder.params.p_table;
+    svcOn = pendingOrder.params.p_service;
+    persistCart();
+    toast('Há um envio sem confirmação. Abra a mesa ' + cartMesa + ' e confirme o envio.', 'warn');
+  }
   route();
 }
 function logout() {
@@ -618,6 +649,7 @@ function printStep(os) {
   if (p === 'impressa') return { cls: 'done', t: 'Pré-conta impressa no caixa', d: 'Retire a comanda e leve até a mesa.' };
   if (p === 'enviando' && !stale) return { cls: 'now', t: 'Enviando para a impressora do caixa…', d: 'Aguarde a confirmação.' };
   if (p === 'sem-agente') return { cls: 'bad', t: 'Impressora do caixa fora do ar', d: 'O caixa foi avisado. Peça a ele para imprimir, ou tente de novo.' };
+  if (p === 'alterada') return { cls: 'bad', t: 'Conta alterada', d: 'A pré-conta anterior não vale mais. Imprima novamente para conferir o novo valor.' };
   if (p === 'incerto' || stale) return { cls: 'bad', t: 'Impressão sem confirmação', d: 'Confira no caixa se saiu a comanda antes de tentar de novo.' };
   return { cls: 'bad', t: 'Não foi possível imprimir', d: 'O caixa foi avisado. Peça a ele para imprimir, ou tente de novo.' };
 }
@@ -635,16 +667,16 @@ function renderMesa() {
     bar = '<button class="btn pri" data-act="add-order" data-n="' + n + '">Lançar pedido</button>';
   } else if (st.key === 'aberta') {
     body = '<div class="empty"><b>Nenhum pedido ainda</b>Lance o primeiro pedido desta mesa.</div><div style="text-align:center"><button class="link" data-act="release" data-n="' + n + '">Liberar mesa sem pedidos</button></div>';
-    bar = '<button class="btn pri" data-act="add-order" data-n="' + n + '">Adicionar pedido</button>';
+    bar = '<button class="btn pri" data-act="add-order" data-n="' + n + '">Adicionar itens</button>';
   } else {
     body = os.map(o => '<section class="card"><header><span><b>Pedido #' + esc(o.id) + '</b> · ' + clock(o.at) + '</span><span>' + esc(o.by || '') + '</span></header>' +
       o.items.map((x, i) => '<button class="item" data-act="edit-item" data-oid="' + esc(o.id) + '" data-idx="' + i + '"><span class="q">' + esc(x.qty) + '×</span><span class="n">' + esc(x.name) +
         (x.det || []).map(d => '<span class="d">' + esc(d) + '</span>').join('') + (x.obs ? '<span class="o">Obs.: ' + esc(x.obs) + '</span>' : '') +
         '</span><span class="p">' + money(x.qty * x.price) + '</span></button>').join('') + '</section>').join('');
     const sub = os.reduce((s, o) => s + Number(o.sub ?? 0), 0), svc = os.reduce((s, o) => s + Number(o.svc || 0), 0);
-    body += '<div class="card totals"><div><span>Itens</span><span>' + money(sub) + '</span></div>' + (svc ? '<div><span>Serviço (' + esc(S.menu.svc) + '%)</span><span>' + money(svc) + '</span></div>' : '') + '<div class="tot"><span>Total da conta</span><span>' + money(st.total) + '</span></div></div>';
+    body += '<div class="card totals"><div><span>Itens</span><span>' + money(sub) + '</span></div>' + (svc ? '<div><span>Serviço (' + esc(S.menu.svc) + '%)</span><span>' + money(svc) + '</span></div><button class="link" data-act="remove-service" data-n="' + n + '">Retirar taxa de serviço</button>' : os.some(o => o.serviceWaivedByWaiter) ? '<div><span>Serviço não cobrado</span><span>' + money(0) + '</span></div>' : '') + '<div class="tot"><span>Total da conta</span><span>' + money(st.total) + '</span></div></div>';
     if (st.key === 'ocupada') {
-      bar = '<button class="btn" data-act="add-order" data-n="' + n + '">Adicionar pedido</button><button class="btn ember" data-act="ask-close" data-n="' + n + '">Pedir a conta</button>';
+      bar = '<button class="btn" data-act="add-order" data-n="' + n + '">Adicionar itens</button><button class="btn ember" data-act="ask-close" data-n="' + n + '">Pedir a conta</button>';
     } else {
       const ps = printStep(os), checked = st.key === 'conferida', o0 = os.find(x => x.billCheckedAt) || {};
       body += '<section class="card"><header><span><b>Fechamento da conta</b></span><span>' + esc((os.find(x => x.closeRequestedAt) || {}).closeRequestedBy || '') + ' · ' + clock((os.find(x => x.closeRequestedAt) || {}).closeRequestedAt) + '</span></header><ol class="steps">' +
@@ -658,6 +690,45 @@ function renderMesa() {
   $('view').innerHTML = hero + body + '<div class="bar">' + bar + '</div>';
 }
 
+async function removeService(n) {
+  if (busy || printing.has(n)) return toast('Aguarde a conclusão da impressão antes de alterar a conta.', 'warn');
+  const local = mesaOrders(n);
+  if (!local.length) return toast('A mesa não tem pedidos em aberto.', 'warn');
+  const service = local.reduce((sum, o) => sum + Math.round(Number(o.svc || 0) * 100), 0);
+  if (service <= 0) return toast('Esta conta não possui taxa de serviço.', 'warn');
+  const snapshot = JSON.stringify(local);
+  const wasRequested = local.some(o => o.closeRequestedAt);
+  const ok = await confirmDialog('Retirar taxa de serviço?', 'Será removido ' + money(service / 100) + ' da mesa ' + n + '.' + (wasRequested ? ' A pré-conta anterior deixará de valer e deverá ser impressa novamente.' : '') + ' A taxa também não será cobrada nos próximos itens desta mesa.', 'Retirar taxa');
+  if (!ok) return;
+  const changed = await run(() => mutate(D => {
+    const orders = mesaOrdersIn(D, n);
+    if (JSON.stringify(orders) !== snapshot) throw new UserErr('A conta mudou em outro aparelho. Confira o novo valor e tente novamente.');
+    if (orders.some(o => o.closePrint === 'enviando' && Date.now() - (o.closePrintStartedAt || o.closeRequestedAt || 0) <= 70000)) {
+      throw new UserErr('Aguarde a confirmação da pré-conta antes de alterar o serviço.');
+    }
+    orders.forEach(o => {
+      const charge = Number(o.svc || 0), total = Number(o.total);
+      if (!Number.isFinite(charge) || charge < 0 || !Number.isFinite(total) || Math.round(total * 100) < Math.round(charge * 100)) {
+        throw new UserErr('Não foi possível retirar a taxa desta conta. Confira os ajustes no caixa.');
+      }
+      o.total = (Math.round(total * 100) - Math.round(charge * 100)) / 100;
+      o.svc = 0;
+      o.serviceEnabled = false;
+      o.serviceWaivedByWaiter = true;
+      if (o.closeRequestedAt) {
+        o.closePrint = 'alterada';
+        delete o.closePrintAt;
+        delete o.closePrintStartedAt;
+        delete o.billCheckedAt;
+        delete o.billCheckedBy;
+        delete o.payPref;
+      }
+    });
+    return true;
+  }));
+  if (changed) toast(wasRequested ? 'Taxa retirada. Imprima a pré-conta novamente.' : 'Taxa de serviço retirada da mesa.');
+}
+
 async function askClose(n) {
   const ok = await confirmDialog('Pedir a conta da mesa ' + n + '?', 'A pré-conta será impressa no caixa. Você leva até a mesa para conferir o valor com o cliente.', 'Pedir a conta');
   if (!ok) return;
@@ -668,10 +739,8 @@ async function requestClose(n, reprint) {
   if (printing.has(n)) return toast('A impressão da mesa ' + n + ' já está em andamento.', 'warn');
   const local = mesaOrders(n);
   if (!local.length) return toast('A mesa ' + n + ' não tem pedidos em aberto.', 'warn');
-  const cents = os => os.reduce((s, o) => s + Math.round(Number(o.total || 0) * 100), 0);
   printing.add(n);
   toast(reprint ? 'Reenviando para a impressora do caixa…' : 'Pedindo a conta. Enviando para o caixa…');
-  const printNow = printBill(createBill(n, clone(local)));   // a impressão sai já, junto com a gravação
   try {
     const orders = await run(() => mutate(D => {
       const os = mesaOrdersIn(D, n);
@@ -683,10 +752,16 @@ async function requestClose(n, reprint) {
       });
       return clone(os);
     }));
-    let result = await printNow;
     if (!orders) return;
-    if (cents(orders) !== cents(local)) { toast('A conta mudou. Reimprimindo com o valor novo.', 'warn'); result = await printBill(createBill(n, orders)); }
-    await mutate(D => { mesaOrdersIn(D, n).filter(o => o.closeRequestedAt).forEach(o => { o.closePrint = result; o.closePrintAt = Date.now(); }); }).catch(e => console.error(e));
+    const result = await printBill(createBill(n, orders));
+    const updated = await run(() => mutate(D => {
+      mesaOrdersIn(D, n).filter(o => o.closeRequestedAt).forEach(o => { o.closePrint = result; o.closePrintAt = Date.now(); });
+      return true;
+    }));
+    if (!updated) {
+      toast(result === 'impressa' ? 'Pré-conta impressa, mas o status não foi atualizado. Confira no caixa.' : 'Impressão sem confirmação. Confira no caixa antes de tentar novamente.', 'warn');
+      return;
+    }
     if (result === 'impressa') toast('Pré-conta impressa. Retire no caixa.');
     else toast(result === 'sem-agente' ? 'A impressora do caixa não respondeu. O caixa foi avisado.' : result === 'incerto' ? 'Impressão sem confirmação. Confira no caixa.' : 'Não foi possível imprimir. O caixa foi avisado.', 'warn');
   } finally { printing.delete(n); }
@@ -880,27 +955,56 @@ function promo(key, regular) {
   const p = Number(S.menu.promoPrices[key]);
   return S.menu.promotionDays.includes(new Date().getDay()) && Number.isFinite(p) && p >= 0 && regular > 0 && p < regular ? p : regular;
 }
+function pizzaFlavors(menu) {
+  const custom = menu.customFlavors || [];
+  return {
+    savory: [...PZ, ...custom.filter(x => x && x.sweet === false && typeof x.name === 'string').map(x => [x.name, x.description || ''])],
+    sweet: [...DOCE, ...custom.filter(x => x && x.sweet === true && typeof x.name === 'string').map(x => [x.name, x.description || ''])]
+  };
+}
+const menuSignature = menu => JSON.stringify([menu, new Date().getDay()]);
 function menuItems() {
   const M = S.menu, out = [];
-  PZ.forEach(p => out.push({ c: 'Pizzas', n: 'Pizza ' + p[0], f: p[0], d: p[1], pz: 0 }));
-  DOCE.forEach(p => out.push({ c: 'Pizzas Doces', n: 'Pizza ' + p[0], f: p[0], d: p[1], pz: 1 }));
+  const flavors = pizzaFlavors(M);
+  flavors.savory.forEach(p => out.push({ c: 'Pizzas', n: 'Pizza ' + p[0], f: p[0], d: p[1], pz: 0 }));
+  flavors.sweet.forEach(p => out.push({ c: 'Pizzas Doces', n: 'Pizza ' + p[0], f: p[0], d: p[1], pz: 1 }));
   Object.keys(M.cats).forEach((c, ci) => M.cats[c].forEach((it, ii) => out.push({ c, n: it[0], d: it[2] || '', p: promo('item:' + ci + ':' + ii, it[1]), reg: it[1] })));
   M.customItems.forEach(it => out.push({ c: it.category, n: it.name, d: it.description || '', p: promo('custom:' + it.id, it.price), reg: it.price }));
   return out;
 }
-function persistCart() { localStorage.setItem('gg_cart', JSON.stringify({ mesa: cartMesa, items: cart })); }
+function persistCart() { localStorage.setItem('gg_cart', JSON.stringify({ mesa: cartMesa, items: cart, menuSig: cartMenuSig, service: svcOn })); }
 function addCart(x) {
+  if (cart.length && cartMenuSig !== menuSignature(S.menu)) {
+    toast('O cardápio mudou. Remova os itens do carrinho e escolha novamente.', 'warn');
+    return false;
+  }
+  if (!cart.length) cartMenuSig = menuSignature(S.menu);
   const f = cart.find(c => c.name === x.name && c.category === x.category && !c.det.length && !x.det.length && c.obs === x.obs && c.price === x.price);
   f ? f.qty += x.qty : cart.push(x); persistCart(); refreshCardapio();
+  return true;
 }
 const cartSub = () => cart.reduce((a, x) => a + x.qty * x.price, 0);
-const cartSvc = () => svcOn ? +(cartSub() * (Number(S.menu.svc) || 0) / 100).toFixed(2) : 0;
+const cartSvc = () => {
+  const orders = mesaOrders(cartMesa);
+  const enabled = orders.length ? orders.some(o => o.serviceEnabled === true || (o.serviceEnabled !== false && Number(o.svc) > 0)) : svcOn;
+  if (!enabled) return 0;
+  const rate = (Number(S.menu.svc) || 0) / 100;
+  if (!orders.length) return Math.round(Math.round(cartSub() * 100) * rate + 1e-8) / 100;
+  const subtotal = orders.reduce((sum, o) => sum + Number(o.sub || 0), 0);
+  const current = orders.reduce((sum, o) => sum + Number(o.svc || 0), 0);
+  return (Math.round(Math.round((subtotal + cartSub()) * 100) * rate + 1e-8) - Math.round(current * 100)) / 100;
+};
 const cartCount = () => cart.reduce((a, x) => a + x.qty, 0);
 
 function buildCardapio() {
   const n = view.n;
-  if (cartMesa !== n) { cart = []; cartMesa = n; svcOn = Number(S.menu.svc) > 0; persistCart(); }
-  setTop({ title: 'Mesa ' + String(n).padStart(2, '0'), sub: 'Novo pedido', back: true });
+  if (pendingOrder && (pendingOrder.invalid || pendingOrder.params.p_table !== n)) {
+    toast('Confirme o envio pendente antes de abrir outra mesa.', 'warn');
+    go('mesas');
+    return;
+  }
+  if (cartMesa !== n) { cart = []; cartMesa = n; cartMenuSig = ''; svcOn = Number(S.menu.svc) > 0; persistCart(); }
+  setTop({ title: 'Mesa ' + String(n).padStart(2, '0'), sub: mesaOrders(n).length ? 'Adicionar itens' : 'Novo pedido', back: true });
   menuQuery = '';
   $('view').innerHTML = '<div class="menu-head"><input id="menu-q" type="search" placeholder="Buscar no cardápio" aria-label="Buscar no cardápio" autocomplete="off"><div class="chips" id="menu-cats" style="margin-top:10px;margin-bottom:0"></div></div><div class="menu-list" id="menu-list"></div><div id="cartbar-slot"></div>';
   $('menu-q').addEventListener('input', e => { menuQuery = e.target.value; refreshMenuList(); });
@@ -938,7 +1042,8 @@ function refreshMenuList() {
 
 /* ---- pizza ---- */
 function pmKind() {
-  const hasS = pm.fl.some(f => PZ.some(p => p[0] === f)), hasD = pm.fl.some(f => DOCE.some(p => p[0] === f));
+  const flavors = pizzaFlavors(S.menu);
+  const hasS = pm.fl.some(f => flavors.savory.some(p => p[0] === f)), hasD = pm.fl.some(f => flavors.sweet.some(p => p[0] === f));
   return { mixed: hasS && hasD, sweet: hasD && !hasS };
 }
 function pmBase(s) {
@@ -975,8 +1080,9 @@ function renderPM() {
   $('pm-add').textContent = 'Adicionar · ' + money(unit * pm.q);
 }
 function renderPMFlavors() {
-  const L = pm.doce ? [...DOCE, ...PZ] : [...PZ, ...DOCE], q = norm(pm.search.trim());
-  $('pm-flv').innerHTML = L.filter(p => !q || norm(p[0]).includes(q)).map(p => '<button aria-pressed="' + pm.fl.includes(p[0]) + '" data-act="pm-fl" data-f="' + esc(p[0]) + '"><b>' + esc(p[0]) + (DOCE.includes(p) ? ' <small>(doce)</small>' : '') + '</b><small>' + esc(p[1]) + '</small></button>').join('') || '<div class="empty">Nenhum sabor encontrado.</div>';
+  const flavors = pizzaFlavors(S.menu);
+  const L = pm.doce ? [...flavors.sweet, ...flavors.savory] : [...flavors.savory, ...flavors.sweet], q = norm(pm.search.trim());
+  $('pm-flv').innerHTML = L.filter(p => !q || norm(p[0]).includes(q)).map(p => '<button aria-pressed="' + pm.fl.includes(p[0]) + '" data-act="pm-fl" data-f="' + esc(p[0]) + '"><b>' + esc(p[0]) + (flavors.sweet.includes(p) ? ' <small>(doce)</small>' : '') + '</b><small>' + esc(p[1]) + '</small></button>').join('') || '<div class="empty">Nenhum sabor encontrado.</div>';
 }
 function pmAdd() {
   const M = S.menu;
@@ -984,8 +1090,9 @@ function pmAdd() {
   const k = pmKind();
   if (k.mixed && (!M.pt[pm.s] || !M.pd[pm.s])) return toast('Faltam os preços de pizza salgada e doce deste tamanho. Defina no PDV.', 'warn');
   if (!pmUnit() || !(k.sweet ? M.pd : M.pt)[pm.s]) return toast('Este tamanho está sem preço. Defina no PDV.', 'warn');
-  addCart({ name: 'Pizza ' + SIZES[pm.s] + (k.sweet ? ' Doce' : ''), category: k.sweet ? 'Pizzas Doces' : 'Pizzas', qty: pm.q, price: pmUnit(), det: [...pm.fl, ...pm.ac.map(i => '+ ' + M.ac[i][0])], obs: pm.o.trim() });
-  closeSheet(); toast('Pizza adicionada ao pedido');
+  if (addCart({ name: 'Pizza ' + SIZES[pm.s] + (k.sweet ? ' Doce' : ''), category: k.sweet ? 'Pizzas Doces' : 'Pizzas', qty: pm.q, price: pmUnit(), det: [...pm.fl, ...pm.ac.map(i => '+ ' + M.ac[i][0])], obs: pm.o.trim() })) {
+    closeSheet(); toast('Pizza adicionada ao pedido');
+  }
 }
 
 /* ---- carrinho ---- */
@@ -994,43 +1101,77 @@ function openCart() {
   const lines = cart.map((x, i) => '<div class="cline"><div class="top2"><span>' + esc(x.name) + '</span><span>' + money(x.qty * x.price) + '</span></div>' +
     (x.det.length ? '<small>' + esc(x.det.join(' · ')) + '</small>' : '') +
     '<div class="row"><div class="stepper"><button data-act="cq" data-i="' + i + '" data-d="-1" aria-label="Diminuir ' + esc(x.name) + '">−</button><output>' + x.qty + '</output><button data-act="cq" data-i="' + i + '" data-d="1" aria-label="Aumentar ' + esc(x.name) + '">+</button></div>' +
-    '<input data-obs="' + i + '" value="' + esc(x.obs || '') + '" placeholder="Observação" maxlength="120" aria-label="Observação de ' + esc(x.name) + '"></div></div>').join('');
+    '<input data-obs="' + i + '" value="' + esc(x.obs || '') + '" placeholder="Observação" maxlength="120" aria-label="Observação de ' + esc(x.name) + '"' + (pendingOrder ? ' disabled' : '') + '></div></div>').join('');
   const svcPct = Number(S.menu.svc) || 0;
   openSheet('<h2>Pedido da mesa ' + cartMesa + '</h2><p>Confira antes de enviar para a cozinha.</p>' + lines +
-    (svcPct ? '<div class="switch"><span>Serviço de ' + svcPct + '%</span><button aria-pressed="' + svcOn + '" data-act="svc" aria-label="Cobrar serviço"></button></div>' : '') +
+    (svcPct && !mesaOrders(cartMesa).length ? '<div class="switch"><span>Serviço de ' + svcPct + '%</span><button aria-pressed="' + svcOn + '" data-act="svc" aria-label="Cobrar serviço"></button></div>' : mesaOrders(cartMesa).length ? '<p>O serviço segue a configuração da comanda aberta.</p>' : '') +
     '<div class="totals" style="padding:6px 0"><div><span>Itens</span><span>' + money(cartSub()) + '</span></div>' + (cartSvc() ? '<div><span>Serviço</span><span>' + money(cartSvc()) + '</span></div>' : '') + '<div class="tot"><span>Total</span><span>' + money(cartSub() + cartSvc()) + '</span></div></div>' +
-    '<div class="sheet-foot"><button class="btn" data-act="close-sheet">Continuar escolhendo</button><button class="btn pri" data-act="send-order">Enviar pedido</button></div>');
+    (pendingOrder ? '<p>Envio sem confirmação. Repita a confirmação para evitar duplicidade.</p>' : '') +
+    '<div class="sheet-foot"><button class="btn" data-act="close-sheet">Continuar escolhendo</button><button class="btn pri" data-act="send-order">' + (pendingOrder ? 'Confirmar envio' : 'Enviar pedido') + '</button></div>');
   $('sheet').querySelectorAll('[data-obs]').forEach(inp => inp.addEventListener('input', e => { cart[+e.target.dataset.obs].obs = e.target.value.trim(); persistCart(); }));
 }
 async function sendOrder() {
   const n = cartMesa;
   if (!cart.length) return;
-  const wasLocked = mesaOrders(n).some(o => o.closeRequestedAt);
-  if (wasLocked) {
-    const ok = await confirmDialog('A conta já foi pedida', 'Enviar um novo pedido cancela a conta pedida. Depois será preciso pedir a conta de novo.', 'Enviar mesmo assim');
-    if (!ok) return;
-  }
-  const items = clone(cart), withSvc = svcOn, info = S.mesaInfo[n] || {};
-  const o = await run(() => mutate(D => {
-    const table = mesaOrdersIn(D, n);
-    if (table.some(x => x.closeRequestedAt)) { if (!wasLocked) throw new UserErr('A conta desta mesa acabou de ser pedida. Reabra a mesa para lançar mais itens.'); clearClose(table); }
-    const pct = Number((D.menu && D.menu.svc) !== undefined ? D.menu.svc : 10) || 0;
-    const sub = items.reduce((a, x) => a + x.qty * x.price, 0);
-    const svc = withSvc ? +(sub * pct / 100).toFixed(2) : 0;
-    let id = D.seq; while (D.orders.some(x => String(x.id) === String(id))) id++;
-    D.seq = id + 1;
-    const ord = { id, type: 'MESA', serviceType: '', printRequested: true, mesa: n, cli: '', tel: '', end: '', bairro: '', items, taxa: 0, svc, svcPct: pct, by: user.name, byId: user.id,
-      at: Date.now(), status: 'PENDENTE', paid: false, sub, total: +(sub + svc).toFixed(2), origem: 'app-garcom' };
-    if (info.pessoas) ord.pessoas = info.pessoas;
-    if (info.ref) ord.mesaRef = info.ref;
-    D.orders.push(ord);
-    return ord;
-  }));
-  if (o) { cart = []; persistCart(); toast('Pedido #' + o.id + ' enviado para a cozinha'); go('mesa', n); }
+  const o = await run(async () => {
+    if (pendingOrder && pendingOrder.invalid) throw new UserErr('Envio pendente inválido. Confira no caixa antes de continuar.');
+    if (pendingOrder && String(pendingOrder.params.p_employee_id) !== String(user.id)) throw new UserErr('Entre com o funcionário que iniciou o envio pendente.');
+    if (!pendingOrder) {
+      const { data: row, error } = await sb.from('app_state').select('data,updated_at').eq('id', 'gp_state').single();
+      if (error) throw error;
+      if (!row || !row.data || row.data._tableOrderVersion !== 1 || !Number.isSafeInteger(row.data._revision)) {
+        throw new UserErr('O banco não confirmou a versão transacional de comandas. Confira a instalação no caixa.');
+      }
+      const fresh = readable(row.data);
+      if (mesaOrdersIn(fresh, n).some(x => x.closeRequestedAt)) throw new UserErr('A conta foi pedida. Reabra a mesa antes de adicionar itens.');
+      if (!cartMenuSig || cartMenuSig !== menuSignature(fresh.menu)) {
+        throw new UserErr('O cardápio mudou. Remova os itens do carrinho e escolha novamente.');
+      }
+      if (!window.crypto || !window.crypto.getRandomValues) throw new UserErr('Abra o aplicativo em HTTPS para enviar pedidos com segurança.');
+      const bytes = window.crypto.getRandomValues(new Uint8Array(16));
+      bytes[6] = (bytes[6] & 15) | 64; bytes[8] = (bytes[8] & 63) | 128;
+      const hex = Array.from(bytes, value => value.toString(16).padStart(2, '0')).join('');
+      const requestId = window.crypto.randomUUID ? window.crypto.randomUUID() : `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+      const params = {
+        p_request_id: requestId, p_revision: fresh._revision,
+        p_employee_id: String(user.id), p_table: n, p_items: clone(cart), p_service: svcOn
+      };
+      pendingOrder = { params };
+      localStorage.setItem(PENDING_KEY, JSON.stringify(pendingOrder));
+    }
+    const { data: order, error } = await sb.rpc('submit_table_order', { ...pendingOrder.params, p_pin: String(user.pin || '') });
+    if (error) {
+      if (['40001', '22023', '22P02', 'PGRST202'].includes(error.code)) {
+        localStorage.removeItem(PENDING_KEY);
+        pendingOrder = null;
+        await loadState();
+        throw new UserErr(error.message || 'O pedido foi recusado. Confira os itens e tente novamente.');
+      }
+      throw new Error('Envio sem confirmação. Confira no caixa e repita o envio para confirmar: ' + error.message);
+    }
+    if (!order || !order.id) throw new Error('Envio sem confirmação. Confira no caixa e repita o envio para confirmar.');
+    localStorage.removeItem(PENDING_KEY);
+    pendingOrder = null;
+    pingPdv();
+    try { await loadState(); } catch (e) { console.error('Pedido confirmado, mas não foi possível atualizar a mesa:', e); toast('Pedido confirmado. Atualize a mesa para conferir.', 'warn'); }
+    return order;
+  });
+  if (o) { cart = []; cartMenuSig = ''; persistCart(); toast('Itens enviados para a comanda #' + o.id + '. Confira a impressão na cozinha.'); go('mesa', n); }
 }
 
 /* ===================== EVENTOS ===================== */
 const actions = {
+  install: async () => {
+    if (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) return toast('O aplicativo já está instalado.');
+    if (!window.isSecureContext) return confirmDialog('Instalar aplicativo', 'Abra o endereço HTTPS do garçom no navegador do celular para instalar.', 'Entendi');
+    if (installPrompt) {
+      const prompt = installPrompt; installPrompt = null;
+      try { await prompt.prompt(); } catch (e) { console.error('Instalação:', e); toast('Não foi possível iniciar a instalação. Use o menu do navegador.', 'warn'); }
+    } else {
+      const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      await confirmDialog('Instalar aplicativo', ios ? 'No Safari, toque em Compartilhar e depois em Adicionar à Tela de Início.' : 'No Chrome, abra o menu e escolha Instalar aplicativo ou Adicionar à tela inicial.', 'Entendi');
+    }
+  },
   'pick-user': d => { loginUser = users.find(u => String(u.id) === d.id); pinBuf = ''; renderLogin(); },
   'login-back': () => { loginUser = null; pinBuf = ''; renderLogin(); },
   pin: d => pinKey(d.k),
@@ -1040,6 +1181,7 @@ const actions = {
   filter: d => { filter = d.k; renderMesas(); },
   tile: d => { const n = +d.n, st = mesaState(n); if (st.key === 'livre') go('cardapio', n); else go('mesa', n); },
   'add-order': d => go('cardapio', +d.n),
+  'remove-service': d => removeService(+d.n),
   'ask-close': d => askClose(+d.n),
   reprint: d => requestClose(+d.n, true),
   checked: d => checkedSheet(+d.n),
@@ -1070,12 +1212,16 @@ const actions = {
   'pm-add': () => pmAdd(),
   'open-cart': () => openCart(),
   cq: d => { const i = +d.i; cart[i].qty += +d.d; if (cart[i].qty < 1) cart.splice(i, 1); persistCart(); refreshCardapio(); cart.length ? openCart() : closeSheet(); },
-  svc: () => { svcOn = !svcOn; openCart(); },
+  svc: () => { svcOn = !svcOn; persistCart(); openCart(); },
   'send-order': () => sendOrder(),
   'close-sheet': () => closeSheet()
 };
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
+  if (pendingOrder && ['pick', 'pizza-size', 'pm-add', 'cq', 'svc', 'remove-service', 'ask-close', 'reprint', 'checked', 'pay', 'reopen', 'release', 'edit-item', 'save-item', 'rm-item'].includes(el.dataset.act)) {
+    toast('Confirme o envio pendente antes de alterar os itens.', 'warn');
+    return;
+  }
   const fn = actions[el.dataset.act]; if (fn) fn(el.dataset, el);
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('sheet').hidden) closeSheet(); });
@@ -1083,6 +1229,15 @@ window.addEventListener('hashchange', route);
 window.addEventListener('online', () => { poll(); askAgents(); });
 window.addEventListener('offline', () => setOnline(false));
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { poll(); askAgents(); } });
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; });
+window.addEventListener('appinstalled', () => { installPrompt = null; });
+if (window.isSecureContext && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./garcom-sw.js', { scope: './' }).catch(e => {
+    console.error('Não foi possível preparar a instalação:', e);
+    toast('Não foi possível preparar a instalação do aplicativo.', 'warn');
+  });
+}
 
 /* ===================== INÍCIO ===================== */
 (async function boot() {
