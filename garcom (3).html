@@ -1,0 +1,1104 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gabryelle · Garçom</title>
+<meta name="theme-color" content="#181410">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Garçom">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4"></script>
+<style>
+:root{
+  --bg:#181410; --s1:#231d17; --s2:#2d261f; --line:#3b3228; --tx:#f4ece1; --mu:#a99b89;
+  --amber:#eaa43a; --ember:#ef5a31; --sage:#74c47c; --warn:#f0c04a;
+  --disp:'Bricolage Grotesque',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --body:'Figtree',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --top:env(safe-area-inset-top,0px); --bot:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--tx);font-family:var(--body);font-size:16px;line-height:1.35}
+body{min-height:100vh;min-height:100dvh;padding-top:var(--top)}
+body.noscroll{overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
+input,textarea{font:inherit;color:var(--tx);background:var(--s1);border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;width:100%;outline:none}
+input:focus,textarea:focus,button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+textarea{resize:none}
+small{color:var(--mu)}
+.busy::after{content:"";position:fixed;left:0;right:0;top:var(--top);height:3px;background:linear-gradient(90deg,transparent,var(--amber),transparent);background-size:50% 100%;background-repeat:no-repeat;animation:bar 1s linear infinite;z-index:90}
+@keyframes bar{from{background-position:-50% 0}to{background-position:150% 0}}
+@media (prefers-reduced-motion:reduce){.busy::after{animation:none;background:var(--amber)}.sheet-card{transition:none!important}}
+
+/* topo */
+.top{position:sticky;top:var(--top);z-index:20;display:flex;align-items:center;gap:10px;padding:12px 14px;background:rgba(24,20,16,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.top h1{margin:0;font:800 22px/1.1 var(--disp);letter-spacing:-.01em;flex:1;min-width:0}
+.top h1 small{display:block;font:500 12px var(--body);letter-spacing:0;margin-top:2px}
+.ico{min-width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:var(--s1);border:1px solid var(--line);font-size:20px}
+.dots{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--mu)}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--ember);display:inline-block;margin-right:5px;vertical-align:baseline}
+.dot.ok{background:var(--sage)}
+.userchip{display:flex;align-items:center;gap:8px;height:44px;padding:0 12px;border-radius:12px;background:var(--s1);border:1px solid var(--line);font-weight:600;font-size:14px;max-width:130px}
+.userchip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+main{padding:14px 14px calc(110px + var(--bot))}
+
+/* login */
+.login{max-width:420px;margin:0 auto;padding:28px 14px calc(24px + var(--bot))}
+.login h1{font:800 34px/1.05 var(--disp);margin:8px 0 6px;letter-spacing:-.02em}
+.login p{color:var(--mu);margin:0 0 22px}
+.people{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.person{padding:16px 12px;border-radius:14px;background:var(--s1);border:1.5px solid var(--line);font-weight:700;min-height:64px;display:flex;flex-direction:column;justify-content:center}
+.person small{font-weight:500}
+.pin-dots{display:flex;justify-content:center;gap:14px;margin:20px 0}
+.pin-dots i{width:16px;height:16px;border-radius:50%;border:2px solid var(--mu)}
+.pin-dots i.on{background:var(--amber);border-color:var(--amber)}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.pad button{height:64px;border-radius:16px;background:var(--s1);border:1px solid var(--line);font:700 26px var(--disp);text-align:center}
+.pad button:active{background:var(--s2)}
+.shake{animation:shake .35s}
+@keyframes shake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+
+/* salão */
+.summary{display:flex;gap:18px;margin:2px 2px 14px;color:var(--mu);font-size:14px}
+.summary b{color:var(--tx);font:800 22px var(--disp);margin-right:4px}
+.chips{display:flex;gap:8px;overflow-x:auto;margin:0 -14px 14px;padding:0 14px 4px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;height:40px;padding:0 14px;border-radius:20px;background:var(--s1);border:1.5px solid var(--line);display:flex;align-items:center;gap:7px;font-weight:600;font-size:14px;white-space:nowrap}
+.chip[aria-pressed=true]{background:var(--tx);color:var(--bg);border-color:var(--tx)}
+.chip .dot{margin:0}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+@media (max-width:340px){.grid{grid-template-columns:repeat(3,1fr)}}
+@media (min-width:520px){.grid{grid-template-columns:repeat(6,1fr)}main{max-width:760px;margin:0 auto}}
+.tile{aspect-ratio:1/1.12;border-radius:16px;border:1.5px dashed var(--line);padding:8px 6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center;min-width:0}
+.tile .n{font:800 34px/1 var(--disp);letter-spacing:-.02em}
+.tile .s{font-size:11px;font-weight:700;line-height:1.15;color:var(--mu)}
+.tile .t{font-size:11px;color:var(--mu)}
+.tile.livre .n{color:#6f6458}
+.tile.aberta{border:1.5px solid var(--amber)}
+.tile.ocupada{background:rgba(234,164,58,.14);border:1.5px solid var(--amber)}
+.tile.ocupada .s{color:var(--amber)}
+.tile.conta{background:rgba(239,90,49,.17);border:1.5px solid var(--ember)}
+.tile.conta .s{color:var(--ember)}
+.tile.conferida{background:rgba(116,196,124,.15);border:1.5px solid var(--sage)}
+.tile.conferida .s{color:var(--sage)}
+.tile.mine{box-shadow:0 0 0 3px rgba(244,236,225,.9) inset}
+.tile.late .t{color:var(--ember);font-weight:700}
+
+/* mesa */
+.hero{display:flex;align-items:center;gap:14px;margin-bottom:14px}
+.hero .big{font:800 56px/1 var(--disp);letter-spacing:-.03em}
+.hero .meta{color:var(--mu);font-size:14px}
+.badge{display:inline-block;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;border:1.5px solid currentColor}
+.badge.ocupada,.badge.aberta{color:var(--amber)}.badge.conta{color:var(--ember)}.badge.conferida{color:var(--sage)}.badge.livre{color:var(--mu)}
+.card{background:var(--s1);border:1px solid var(--line);border-radius:16px;margin-bottom:12px;overflow:hidden}
+.card>header{display:flex;justify-content:space-between;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);font-size:13px;color:var(--mu)}
+.card>header b{color:var(--tx)}
+.item{width:100%;display:grid;grid-template-columns:auto 1fr auto;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line);min-height:56px;align-items:start}
+.item:last-child{border-bottom:0}
+.item .q{font:800 17px var(--disp);color:var(--amber);min-width:30px}
+.item .n{font-weight:600}
+.item .d{display:block;font-size:13px;color:var(--mu);font-weight:400}
+.item .o{display:block;font-size:13px;color:var(--warn);font-weight:500}
+.item .p{font-weight:600;white-space:nowrap}
+.item:active{background:var(--s2)}
+.totals{padding:12px 14px;display:grid;gap:6px}
+.totals div{display:flex;justify-content:space-between;color:var(--mu)}
+.totals .tot{color:var(--tx);font:800 26px var(--disp);padding-top:6px;border-top:1px solid var(--line);margin-top:4px}
+.empty{padding:34px 18px;text-align:center;color:var(--mu)}
+.empty b{display:block;color:var(--tx);font:800 20px var(--disp);margin-bottom:6px}
+
+/* etapas da conta */
+.steps{list-style:none;margin:0;padding:6px 14px 10px}
+.steps li{display:grid;grid-template-columns:30px 1fr;gap:10px;padding:10px 0;position:relative}
+.steps li+li{border-top:1px dashed var(--line)}
+.steps .nb{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font:800 15px var(--disp);border:2px solid var(--line);color:var(--mu)}
+.steps li.done .nb{background:var(--sage);border-color:var(--sage);color:#10240f}
+.steps li.now .nb{border-color:var(--ember);color:var(--ember)}
+.steps li.bad .nb{background:var(--ember);border-color:var(--ember);color:#2a0c04}
+.steps b{display:block}
+.steps span{font-size:14px;color:var(--mu)}
+
+/* barra de ações */
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:25;padding:10px 14px calc(10px + var(--bot));background:rgba(24,20,16,.96);backdrop-filter:blur(8px);border-top:1px solid var(--line);display:flex;gap:10px}
+.bar>*{max-width:760px}
+.btn{flex:1;min-height:52px;border-radius:14px;padding:0 16px;font-weight:700;font-size:16px;display:flex;align-items:center;justify-content:center;text-align:center;border:1.5px solid var(--line);background:var(--s1)}
+.btn.pri{background:var(--amber);border-color:var(--amber);color:#26190a}
+.btn.ember{background:var(--ember);border-color:var(--ember);color:#2a0c04}
+.btn.sage{background:var(--sage);border-color:var(--sage);color:#10240f}
+.btn.danger{color:var(--ember);border-color:rgba(239,90,49,.5)}
+.btn.ghost{background:transparent}
+.btn[disabled]{opacity:.45}
+.link{color:var(--mu);text-decoration:underline;text-underline-offset:3px;padding:10px 4px;font-size:14px}
+
+/* cardápio */
+.menu-head{position:sticky;top:calc(var(--top) + 69px);z-index:15;background:var(--bg);padding:10px 0 6px;margin:-14px 0 6px}
+.menu-list{display:grid;gap:8px}
+.mi{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:12px 14px;border-radius:14px;background:var(--s1);border:1px solid var(--line);min-height:64px;width:100%}
+.mi .n{font-weight:700}
+.mi .d{display:block;font-size:13px;color:var(--mu);margin-top:2px}
+.mi .p{font-weight:700;color:var(--amber);white-space:nowrap}
+.mi .p.promo{color:var(--sage)}
+.mi .add{width:44px;height:44px;border-radius:12px;background:var(--amber);color:#26190a;display:grid;place-items:center;font:800 24px var(--disp);position:relative}
+.mi .add em{position:absolute;top:-7px;right:-7px;background:var(--tx);color:var(--bg);font:800 12px var(--disp);font-style:normal;min-width:20px;height:20px;border-radius:10px;display:grid;place-items:center;padding:0 5px}
+.mi .right{display:flex;align-items:center;gap:12px}
+.cartbar{position:fixed;left:14px;right:14px;bottom:calc(12px + var(--bot));z-index:25;min-height:56px;border-radius:16px;background:var(--tx);color:var(--bg);display:flex;align-items:center;justify-content:space-between;padding:0 18px;font-weight:700;box-shadow:0 8px 28px rgba(0,0,0,.5)}
+.cartbar b{font:800 18px var(--disp)}
+
+/* folhas */
+#sheet,#dialog{position:fixed;inset:0;z-index:60}
+#dialog{z-index:70}
+.sheet-bd{position:absolute;inset:0;background:rgba(0,0,0,.6)}
+.sheet-card{position:absolute;left:0;right:0;bottom:0;max-height:92vh;max-height:92dvh;overflow:auto;background:var(--s1);border-radius:22px 22px 0 0;border-top:1px solid var(--line);padding:18px 16px calc(16px + var(--bot));transform:translateY(24px);opacity:0;transition:transform .2s,opacity .2s;max-width:620px;margin:0 auto}
+.on .sheet-card{transform:none;opacity:1}
+.sheet-card h2{margin:0 0 4px;font:800 24px/1.1 var(--disp);letter-spacing:-.01em}
+.sheet-card p{margin:0 0 14px;color:var(--mu)}
+.sheet-card label{display:block;font-weight:600;margin:14px 0 6px;font-size:14px}
+.sheet-foot{position:sticky;bottom:calc(-16px - var(--bot));margin:16px -16px calc(-16px - var(--bot));padding:12px 16px calc(12px + var(--bot));background:var(--s1);border-top:1px solid var(--line);display:flex;gap:10px}
+.stepper{display:flex;align-items:center;gap:6px}
+.stepper button{width:52px;height:52px;border-radius:14px;background:var(--s2);border:1px solid var(--line);font:800 26px var(--disp);text-align:center}
+.stepper output{min-width:56px;text-align:center;font:800 28px var(--disp)}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.opt{min-height:56px;border-radius:14px;border:1.5px solid var(--line);background:var(--s2);font-weight:700;display:flex;align-items:center;justify-content:center;text-align:center;padding:6px}
+.opt[aria-pressed=true]{border-color:var(--amber);background:rgba(234,164,58,.16);color:var(--amber)}
+.sizes{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:8px}
+.sizes .opt{flex-direction:column;gap:2px;font-size:15px}
+.sizes .opt small{font-weight:600}
+.picked{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}
+.picked button{padding:7px 12px;border-radius:999px;background:var(--amber);color:#26190a;font-weight:700;font-size:14px}
+.flv{display:grid;gap:6px;max-height:34vh;overflow:auto;margin-top:8px}
+.flv button{padding:10px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--s2);display:block;width:100%}
+.flv button[aria-pressed=true]{border-color:var(--amber);background:rgba(234,164,58,.14)}
+.flv b{display:block}.flv small{display:block}
+.xtra{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.xtra button{padding:10px;border-radius:12px;border:1.5px solid var(--line);background:var(--s2);font-size:14px;font-weight:600}
+.xtra button[aria-pressed=true]{border-color:var(--amber);color:var(--amber)}
+.cline{padding:12px 0;border-bottom:1px solid var(--line)}
+.cline .top2{display:flex;justify-content:space-between;gap:10px;font-weight:700}
+.cline .row{display:flex;align-items:center;gap:10px;margin-top:8px}
+.cline .row input{flex:1;padding:9px 12px}
+.cline .stepper button{width:42px;height:42px;font-size:22px}
+.cline .stepper output{min-width:34px;font-size:20px}
+.switch{display:flex;justify-content:space-between;align-items:center;padding:12px 0;font-weight:600}
+.switch button{width:54px;height:32px;border-radius:16px;background:var(--line);position:relative;flex:none}
+.switch button::after{content:"";position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:50%;background:var(--tx);transition:left .15s}
+.switch button[aria-pressed=true]{background:var(--sage)}
+.switch button[aria-pressed=true]::after{left:26px}
+.dlg{position:absolute;left:16px;right:16px;top:50%;transform:translateY(-50%);max-width:420px;margin:0 auto;background:var(--s1);border:1px solid var(--line);border-radius:20px;padding:20px}
+.dlg h2{margin:0 0 6px;font:800 22px/1.15 var(--disp)}
+.dlg p{margin:0 0 18px;color:var(--mu)}
+.dlg .row{display:flex;gap:10px}
+#toast{position:fixed;left:14px;right:14px;top:calc(var(--top) + 76px);z-index:80;display:grid;gap:8px;pointer-events:none;max-width:560px;margin:0 auto}
+#toast div{background:var(--tx);color:var(--bg);padding:12px 16px;border-radius:14px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+#toast div.warn{background:var(--warn)}#toast div.err{background:var(--ember);color:#fff}
+.center{display:grid;place-items:center;min-height:60vh;text-align:center;color:var(--mu);padding:20px}
+</style>
+</head>
+<body>
+<header class="top" id="top" hidden></header>
+<main id="view"></main>
+<div id="sheet" hidden></div>
+<div id="dialog" hidden></div>
+<div id="toast" aria-live="polite"></div>
+
+<script>
+/* ===================== CONFIGURAÇÃO ===================== */
+const SB_URL = 'https://ciousuoedyezkltyfvqb.supabase.co';
+const SB_KEY = 'sb_publishable_hts4YS3W97DfKWQQSq3XAw_zdgtNteA';
+const BRIDGE = SB_URL + '/functions/v1/order-bridge';
+const TABLE_COUNT = 50;                 // igual ao PDV
+const OPEN_TTL = 4 * 3600 * 1000;       // mesa aberta sem pedidos é liberada sozinha após 4h
+const AGENT_TIMEOUT = 15000;            // agente sem sinal por 15s = offline
+const PRINT_TIMEOUT = 45000;
+const LATE_MIN = 60;                    // igual ao PDV (ORDER_DELAY_MINUTES)
+const ROLES_OK = ['GARCOM', 'GERENTE', 'ADMIN'];
+const SIZES = ['Pequena', 'Média', 'Grande', 'Família'];
+const PAYS = ['Dinheiro', 'PIX', 'Cartão de Crédito', 'Cartão de Débito'];
+        const PZ = [
+            ['Aeroporto','Mussarela, alho desidratado, champignon e tomate rodela'],['A Moda','Mussarela, ovo, frango, milho e bacon'],
+            ['Americana','Milho, bacon, cebola e mussarela'],['Argentina','Mussarela, tomate, parmesão e azeitona'],
+            ['Atum','Mussarela e atum'],['Bacalhau','Bacalhau, mussarela e azeitona'],
+            ['Brasileira','Mussarela, atum, azeitona, cebola e milho'],['Bacon','Mussarela e bacon'],
+            ['Bauru','Mussarela, presunto e rodelas de tomate'],['Calabresa','Mussarela e calabresa'],
+            ['Calabresa Acebolada','Mussarela, calabresa e cebola'],['Calamito','Calabresa, palmito, milho, mussarela e catupiry'],
+            ['Camarão','Azeitona, mussarela, cebola e camarão'],['Carioca','Mussarela, calabresa, bacon, catupiry e cebola'],
+            ['Catupiry','Mussarela e catupiry'],['Espanhola','Presunto, calabresa, palmito, azeitona, tomate e mussarela'],
+            ['Estrogonofe de Frango','Mussarela, frango em cubos, milho, creme de leite e batata palha'],['Frango','Mussarela e frango'],
+            ['Frango com Catupiry','Mussarela, frango e catupiry'],['Gabryelle','Mussarela, frango, creme de leite e milho'],
+            ['Lombinho','Mussarela e lombinho'],['Lombinho com Catupiry','Mussarela, lombinho e catupiry'],
+            ['Mexicana','Carne moída, pimenta desidratada, calabresa, tomate e mussarela'],['Milho','Mussarela e milho'],
+            ['Mussarela','Mussarela, tomate e cebola'],['Napolitana','Mussarela, palmito, milho, azeitona e presunto'],
+            ['Nordestina','Mussarela, carne seca, cebola e banana'],['Presunto','Mussarela e presunto'],
+            ['Palmito','Mussarela e palmito'],['Paulistinha','Frango desfiado, bacon e cheddar'],
+            ['Peito de Peru','Mussarela e peito de peru'],['Peito de Peru com Catupiry','Mussarela, peito de peru e catupiry'],
+            ['Portuguesa','Mussarela, presunto, palmito, ovo e azeitona'],['Quatro Queijos','Mussarela, gorgonzola, provolone e catupiry'],
+            ['Romana','Mussarela, calabresa, ovo, presunto e azeitona'],['Salaminho','Mussarela, salame e azeitona'],
+            ['Siciliana','Bacon, azeitona, cebola, mussarela e champignon'],['Suprema','Mussarela, carne desfiada, catupiry e barbecue'],
+            ['Texas','Mussarela, frango, bacon e molho barbecue'],['Tomate Seco','Tomate seco e catupiry'],
+            ['Tropically','Frango, abacaxi, mussarela e milho']
+        ];
+        const DOCE = [
+            ['Banana','Mussarela, banana, canela em pó e catupiry'],['Brigadeiro','Chocolate, granulado e mussarela'],
+            ['Nutella','Nutella, banana e mussarela'],['Romeu e Julieta','Goiabada, mussarela e creme de leite']
+        ];
+
+        const DEF = {
+            pt: [0, 0, 0, 0], pd: [0, 0, 55, 65], mf: [4, 4, 4, 4], svc: 10,
+            ac: [['Borda de Catupiry',0],['Borda de Cheddar',0],['Azeitona',0],['Catupiry',0],['Cebola',0],['Cheddar',0],['Milho',0],['Palmito',0],['Tomate',0],['Queijo',0]],
+            cats: {
+                'Petiscos': [['Batata Frita Especial',30,'Molho rosê'],['Batata Simples',25,'Molho rosê'],['Batata com Frango em Cubos',0,''],['Batata com Calabresa',0,''],['Bolinho de Carne Seca',0,''],['Bolinho de Bacalhau',0,'8 unidades'],['Bolinho de Presunto e Queijo',0,'8 unidades'],['Carne do Sol com Aipim',0,''],['Coxinha',0,''],['Isca de Frango',0,'Molho rosê'],['Isca de Peixe',0,'Molho rosê']],
+                'Restaurante': [],
+                'Massas': ['Lasanha Bolonhesa','Lasanha de Frango Catupiry','Lasanha de Presunto','Espaguete à Bolonhesa','Escondidinho de Carne','Parmegiana de Frango','Parmegiana de Carne'].map(n => [n, 0, 'Arroz, purê ou macarrão']),
+                'Bebidas': [['Refrigerante Lata',6,'Sprite, Coca-Cola, Fanta e Guaraná'],['Refrigerante 1 Litro',11,'Coca-Cola e Guaraná'],['Red Bull',0,''],['Água Tônica',0,''],['Água c/ Gás',3.5,''],['Água s/ Gás',3,''],['H2O',8,'']],
+                'Sucos': ['Goiaba','Cajá','Manga','Abacaxi','Acerola','Maracujá','Laranja','Limão','Morango'].map(n => ['Suco de ' + n, 0, 'Jarra 750ml']),
+                'Drinks': [['Coquetel de Frutas',20,''],['Coquetel de Morango',20,''],['Nevada',20,''],['Pina Colada',0,''],['Limonada Suíça',18,''],['Cajarosca',20,''],['Morangorosca',20,''],['Caipirosca',18,''],['Caipirinha',15,''],['Caipirissima',0,''],['Gin Tropical',0,''],['Gin Especial Tônico',0,''],['Taça de Vinho',0,'']],
+                'Cervejas': [['Cerveja Skol 600ml',11,''],['Cerveja Devassa 600ml',10,''],['Cerveja Budweiser 600ml',12,''],['Cerveja Eisenbahn 600ml',0,''],['Cerveja Heineken 600ml',15,''],['Cerveja Itaipava 600ml',10,''],['Cerveja Itaipava Puro Malte 600ml',0,''],['Cerveja Brahma Puro Malte 600ml',0,''],['Cerveja Lata (Itaipava / Skol)',0,'']],
+                'Whisky e Destilados': ['Whisky Red Label','Whisky Black Label',"Whisky Teacher's",'Whisky Old Eight','Whisky White Horse','Whisky Chivas 12 Anos','Whisky Ballantines','Whisky Old Parr','Smirnoff Ice','Domec','Gim Nacional','Absolut','Campari','Bacardi'].map(n => [n, 0, ''])
+            }
+        };
+
+
+/* ===================== ESTADO ===================== */
+const sb = window.supabase ? window.supabase.createClient(SB_URL, SB_KEY) : null;
+let S = null, rev = null, user = null, users = [];
+let view = { name: 'mesas' }, filter = 'todas';
+let cart = [], cartMesa = null, svcOn = true;
+let busy = false, mutating = false, online = true;
+const printing = new Set();
+const agents = new Map();
+let presenceCh = null, presenceReady = false, stateCh = null, timers = [];
+let pm = null, lastItems = [], menuQuery = '', menuCat = 'Pizzas';
+
+class UserErr extends Error {}
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = v => 'R$ ' + Number(v || 0).toFixed(2).replace('.', ',');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const isOpen = o => !o.paid && o.status !== 'CANCELADO';
+const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const clone = x => JSON.parse(JSON.stringify(x));
+const clock = t => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+const ageMin = t => Math.max(0, Math.floor((Date.now() - t) / 60000));
+const fmtAge = m => m >= 60 ? Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'min' : m + ' min';
+
+function readable(D) {
+  D.orders = Array.isArray(D.orders) ? D.orders : [];
+  D.seq = D.seq || 1;
+  D.mesaInfo = D.mesaInfo && typeof D.mesaInfo === 'object' ? D.mesaInfo : {};
+  D.menu = D.menu || clone(DEF);
+  const M = D.menu;
+  M.cats = M.cats && typeof M.cats === 'object' ? M.cats : {};
+  M.promotionDays = Array.isArray(M.promotionDays) ? M.promotionDays : [3, 4];
+  M.promoPrices = M.promoPrices && typeof M.promoPrices === 'object' ? M.promoPrices : {};
+  M.customItems = Array.isArray(M.customItems) ? M.customItems : [];
+  M.ac = Array.isArray(M.ac) ? M.ac : [];
+  M.mf = Array.isArray(M.mf) ? M.mf : [4, 4, 4, 4];
+  M.pt = Array.isArray(M.pt) ? M.pt : [0, 0, 0, 0];
+  M.pd = Array.isArray(M.pd) ? M.pd : [0, 0, 0, 0];
+  if (M.svc === undefined) M.svc = 10;
+  return D;
+}
+function minimal(D) {
+  D.orders = Array.isArray(D.orders) ? D.orders : [];
+  D.seq = D.seq || 1;
+  D.mesaInfo = D.mesaInfo && typeof D.mesaInfo === 'object' ? D.mesaInfo : {};
+  return D;
+}
+
+/* ===================== REGRAS DE MESA ===================== */
+const mesaOrdersIn = (D, n) => D.orders.filter(o => o.type === 'MESA' && Number(o.mesa) === n && isOpen(o));
+const mesaOrders = n => mesaOrdersIn(S, n);
+function mesaState(n) {
+  const orders = mesaOrders(n);
+  if (orders.length) {
+    const req = orders.some(o => o.closeRequestedAt);
+    const chk = req && orders.every(o => o.billCheckedAt);
+    const total = orders.reduce((s, o) => s + Number(o.total || 0), 0);
+    const since = Math.min(...orders.map(o => Number(o.at) || Date.now()));
+    const mine = orders.some(o => String(o.byId) === String(user.id)) || String((S.mesaInfo[n] || {}).byId) === String(user.id);
+    return { key: chk ? 'conferida' : req ? 'conta' : 'ocupada', orders, total, since, mine, info: S.mesaInfo[n] };
+  }
+  const info = S.mesaInfo[n];
+  if (info && Date.now() - info.openedAt < OPEN_TTL
+      && !S.orders.some(o => o.type === 'MESA' && Number(o.mesa) === n && Number(o.at) >= info.openedAt)) {
+    return { key: 'aberta', orders: [], total: 0, since: info.openedAt, mine: String(info.byId) === String(user.id), info };
+  }
+  return { key: 'livre', orders: [], total: 0, mine: false };
+}
+const STATE_LABEL = { livre: 'Livre', aberta: 'Aberta', ocupada: 'Em consumo', conta: 'Conta pedida', conferida: 'Aguardando o caixa' };
+
+function clearClose(orders) {
+  orders.forEach(o => {
+    ['closeRequestedAt', 'closeRequestedBy', 'closeRequestedById', 'closePrint', 'closePrintAt', 'closePrintStartedAt',
+      'billCheckedAt', 'billCheckedBy', 'payPref'].forEach(k => delete o[k]);
+  });
+}
+function recalc(o, oldSub, oldSvc) {
+  const pct = Number(o.svcPct);
+  const rate = oldSvc > 0 ? (Number.isFinite(pct) && pct > 0 ? pct / 100 : oldSub > 0 ? oldSvc / oldSub : 0) : 0;
+  o.sub = +o.items.reduce((s, x) => s + Number(x.qty) * Number(x.price), 0).toFixed(2);
+  o.svc = +(o.sub * rate).toFixed(2);
+  o.total = +(o.sub + (Number(o.taxa) || 0) + o.svc).toFixed(2);
+}
+const itemSig = it => JSON.stringify([it.name, it.price, it.qty, it.det || [], it.obs || '']);
+function createBill(n, orders) {
+  const items = orders.flatMap(o => o.items || []);
+  const sub = +orders.reduce((s, o) => s + Number(o.sub ?? (o.items || []).reduce((a, i) => a + (Number(i.qty) || 0) * (Number(i.price) || 0), 0)), 0).toFixed(2);
+  const taxa = +orders.reduce((s, o) => s + Number(o.taxa || 0), 0).toFixed(2);
+  const svc = +orders.reduce((s, o) => s + Number(o.svc || 0), 0).toFixed(2);
+  return {
+    ...orders[0], id: orders[0].id, at: Date.now(), mesa: n, items, sub, taxa, svc, removedService: 0, discount: 0,
+    total: +orders.reduce((s, o) => s + Number(o.total || 0), 0).toFixed(2),
+    paid: false, pay: '', accountPreview: true,
+    orderRefs: orders.map(o => '#' + o.id).join(' • '), by: user.name
+  };
+}
+
+/* ===================== BANCO (Supabase) ===================== */
+async function loadState() {
+  const { data, error } = await sb.from('app_state').select('data,updated_at').eq('id', 'gp_state').single();
+  if (error) throw error;
+  if (!data || !data.data) throw new Error('O PDV ainda não gravou dados. Abra o PDV no caixa primeiro.');
+  S = readable(data.data); rev = data.updated_at; setOnline(true);
+}
+/* Grava só o que mudou, lendo o estado mais recente antes e recusando a gravação
+   se alguém (PDV ou outro garçom) alterou no meio do caminho — nesse caso repete. */
+async function mutate(fn) {
+  mutating = true;
+  try {
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const { data, error } = await sb.from('app_state').select('data,updated_at').eq('id', 'gp_state').single();
+      if (error) throw error;
+      if (!data || !data.data) throw new Error('Estado do PDV não encontrado.');
+      const draft = minimal(data.data);
+      const result = fn(draft);
+      const newAt = new Date().toISOString();
+      let q = sb.from('app_state').update({ data: draft, updated_at: newAt }).eq('id', 'gp_state');
+      q = data.updated_at ? q.eq('updated_at', data.updated_at) : q.is('updated_at', null);
+      const { data: rows, error: e2 } = await q.select('updated_at');
+      if (e2) throw e2;
+      if (rows && rows.length) {
+        S = readable(draft); rev = rows[0].updated_at; setOnline(true);
+        pingPdv();
+        render();
+        return result;
+      }
+      await sleep(150 + Math.random() * 250);
+    }
+    throw new Error('Muitas alterações ao mesmo tempo. Tente de novo.');
+  } catch (e) {
+    if (!(e instanceof UserErr)) setOnline(false);
+    throw e;
+  } finally { mutating = false; }
+}
+function applyRemote(row) {
+  if (mutating || !row || !row.data) return;
+  if (row.updated_at && row.updated_at === rev) return;
+  S = readable(row.data); rev = row.updated_at; render();
+}
+async function poll() {
+  if (!user || mutating || document.visibilityState === 'hidden') return;
+  try {
+    const { data, error } = await sb.from('app_state').select('data,updated_at').eq('id', 'gp_state').single();
+    if (error) throw error;
+    setOnline(true); applyRemote(data);
+  } catch (e) { setOnline(false); }
+}
+function setOnline(v) { if (online !== v) { online = v; updateDots(); } }
+
+/* ===================== AGENTE DE IMPRESSÃO ===================== */
+function agentId() {
+  const cut = Date.now() - AGENT_TIMEOUT;
+  for (const [id, seen] of agents) { if (seen < cut) agents.delete(id); else return id; }
+  return null;
+}
+function initPresence() {
+  if (!sb || presenceCh) return;
+  presenceCh = sb.channel('print-agent-presence', { config: { broadcast: { self: false } } })
+    .on('broadcast', { event: 'status' }, m => {
+      const p = m.payload;
+      if (typeof p?.sourceId !== 'string' || typeof p.connected !== 'boolean') return;
+      p.connected ? agents.set(p.sourceId, Date.now()) : agents.delete(p.sourceId);
+      updateDots();
+    })
+    .subscribe(st => {
+      presenceReady = st === 'SUBSCRIBED';
+      if (presenceReady) askAgents();
+    });
+}
+async function askAgents() {
+  if (!presenceCh || !presenceReady) return;
+  try { await presenceCh.send({ type: 'broadcast', event: 'status-request', payload: {} }); } catch (e) { /* segue */ }
+}
+/* Avisa o PDV do caixa na hora, sem esperar a consulta periódica: ele busca o estado e imprime. */
+async function pingPdv() {
+  if (!presenceCh || !presenceReady) return;
+  try { await presenceCh.send({ type: 'broadcast', event: 'sync-now', payload: { at: Date.now(), by: user ? user.name : '' } }); } catch (e) { /* o PDV também consulta sozinho */ }
+}
+const warmBridge = () => { if (user) bridge('table_preview_status', { targetId: 'warmup', jobId: 'warmup' }).catch(() => {}); };
+async function bridge(action, extra) {
+  const r = await fetch(BRIDGE, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', apikey: SB_KEY },
+    body: JSON.stringify({ action, userId: user.id, pin: String(user.pin || ''), ...extra })
+  });
+  let j; try { j = await r.json(); } catch (e) { throw new Error('Resposta inválida do servidor de impressão.'); }
+  if (!r.ok) throw new Error(j.error || 'Falha no servidor (' + r.status + ').');
+  return j;
+}
+/* Cria o trabalho de pré-conta; o PDV do caixa o recebe e imprime pelo agente local. */
+async function printBill(bill) {
+  let id = agentId();
+  if (!id) { await askAgents(); for (let i = 0; i < 16 && !id; i++) { await sleep(500); id = agentId(); } }
+  if (!id) return 'sem-agente';
+  try {
+    const { jobId } = await bridge('table_preview_create', { targetId: id, bill });
+    try { await presenceCh.send({ type: 'broadcast', event: 'table-preview', payload: { targetId: id } }); } catch (e) { /* o PDV também consulta a cada 30s */ }
+    const end = Date.now() + PRINT_TIMEOUT;
+    let wait = 300;
+    while (Date.now() < end) {
+      await sleep(wait); wait = 800;
+      const { status } = await bridge('table_preview_status', { targetId: id, jobId });
+      if (status === 'printed') return 'impressa';
+      if (status === 'failed') return 'falhou';
+    }
+    return 'incerto';
+  } catch (e) { console.error('Pré-conta:', e); return 'falhou'; }
+}
+
+/* ===================== UTIL DE INTERFACE ===================== */
+function toast(msg, kind = '') {
+  const el = document.createElement('div'); el.className = kind; el.textContent = msg;
+  $('toast').appendChild(el); setTimeout(() => el.remove(), kind ? 5200 : 2800);
+}
+async function run(fn) {
+  if (busy) return;
+  busy = true; document.body.classList.add('busy');
+  try { return await fn(); }
+  catch (e) {
+    if (e instanceof UserErr) toast(e.message, 'warn');
+    else { console.error(e); toast('Não foi possível concluir: ' + (e.message || e) + ' Confira a conexão e tente de novo.', 'err'); }
+  } finally { busy = false; document.body.classList.remove('busy'); }
+}
+function openSheet(html) {
+  const r = $('sheet');
+  r.innerHTML = '<div class="sheet-bd" data-act="close-sheet"></div><div class="sheet-card" role="dialog" aria-modal="true">' + html + '</div>';
+  r.hidden = false; document.body.classList.add('noscroll');
+  requestAnimationFrame(() => r.classList.add('on'));
+}
+function closeSheet() { const r = $('sheet'); r.hidden = true; r.classList.remove('on'); r.innerHTML = ''; document.body.classList.remove('noscroll'); pm = null; }
+function confirmDialog(title, text, okLabel, danger) {
+  return new Promise(res => {
+    const d = $('dialog');
+    d.innerHTML = '<div class="sheet-bd"></div><div class="dlg" role="alertdialog" aria-modal="true"><h2>' + esc(title) + '</h2><p>' + esc(text) + '</p><div class="row"><button class="btn" id="dlg-no">Voltar</button><button class="btn ' + (danger ? 'ember' : 'pri') + '" id="dlg-ok">' + esc(okLabel) + '</button></div></div>';
+    d.hidden = false;
+    const done = v => { d.hidden = true; d.innerHTML = ''; res(v); };
+    $('dlg-no').onclick = () => done(false); $('dlg-ok').onclick = () => done(true);
+  });
+}
+function setTop(o) {
+  const t = $('top');
+  if (!o) { t.hidden = true; return; }
+  t.hidden = false;
+  t.innerHTML = (o.back ? '<button class="ico" data-act="back" aria-label="Voltar">←</button>' : '') +
+    '<h1>' + esc(o.title) + (o.sub ? '<small>' + esc(o.sub) + '</small>' : '') + '</h1>' +
+    '<div class="dots" id="dots"></div>' +
+    '<button class="userchip" data-act="menu-user" aria-label="Conta de ' + esc(user.name) + '"><span>' + esc(user.name.split(' ')[0]) + '</span></button>';
+  updateDots();
+}
+function updateDots() {
+  const d = $('dots'); if (!d) return;
+  const pr = !!agentId();
+  d.innerHTML = '<span title="Conexão com o banco"><i class="dot ' + (online ? 'ok' : '') + '"></i>' + (online ? '' : 'sem rede') + '</span>' +
+    '<span title="Impressora do caixa"><i class="dot ' + (pr ? 'ok' : '') + '"></i>caixa</span>';
+}
+
+/* ===================== LOGIN ===================== */
+let loginUser = null, pinBuf = '', wrong = 0, lockUntil = 0;
+const pinLen = u => ['ADMIN', 'GERENTE', 'CAIXA'].includes(u.role) ? 8 : 4;
+function renderLogin() {
+  setTop(null);
+  if (!loginUser) {
+    $('view').innerHTML = '<div class="login"><h1>Quem está atendendo?</h1><p>Escolha seu nome para entrar.</p>' +
+      (users.length ? '<div class="people">' + users.map(u => '<button class="person" data-act="pick-user" data-id="' + esc(u.id) + '">' + esc(u.name) + '<small>' + esc(u.role === 'GARCOM' ? 'Garçom' : u.role === 'GERENTE' ? 'Gerente' : 'Admin') + '</small></button>').join('') + '</div>'
+        : '<div class="empty"><b>Nenhum funcionário encontrado</b>Cadastre os garçons no PDV, em Gestão de Funcionários.</div>') + '</div>';
+    return;
+  }
+  const L = pinLen(loginUser);
+  $('view').innerHTML = '<div class="login"><button class="link" data-act="login-back">← Trocar de pessoa</button><h1>' + esc(loginUser.name) + '</h1><p>Digite seu PIN de ' + L + ' dígitos.</p>' +
+    '<div class="pin-dots" id="pin-dots">' + Array.from({ length: L }, (_, i) => '<i class="' + (i < pinBuf.length ? 'on' : '') + '"></i>').join('') + '</div>' +
+    '<div class="pad">' + [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => '<button data-act="pin" data-k="' + n + '">' + n + '</button>').join('') +
+    '<button data-act="pin" data-k="clear" aria-label="Apagar tudo">C</button><button data-act="pin" data-k="0">0</button><button data-act="pin" data-k="del" aria-label="Apagar">⌫</button></div></div>';
+}
+function pinKey(k) {
+  if (Date.now() < lockUntil) return toast('Muitas tentativas. Aguarde ' + Math.ceil((lockUntil - Date.now()) / 1000) + 's.', 'warn');
+  const L = pinLen(loginUser);
+  if (k === 'clear') pinBuf = ''; else if (k === 'del') pinBuf = pinBuf.slice(0, -1); else if (pinBuf.length < L) pinBuf += k;
+  renderLogin();
+  if (pinBuf.length === L) {
+    if (String(loginUser.pin) === pinBuf) { startSession(loginUser, true); }
+    else {
+      wrong++; pinBuf = '';
+      if (wrong >= 5) { lockUntil = Date.now() + 30000; wrong = 0; }
+      renderLogin(); const d = $('pin-dots'); if (d) d.classList.add('shake'); toast('PIN incorreto.', 'err');
+    }
+  }
+}
+async function startSession(u, save) {
+  user = u; loginUser = null; pinBuf = '';
+  if (save) localStorage.setItem('gg_session', JSON.stringify({ id: u.id, pin: String(u.pin) }));
+  $('view').innerHTML = '<div class="center">Carregando o salão…</div>';
+  try { await loadState(); } catch (e) { console.error(e); $('view').innerHTML = '<div class="center"><div><b>Não foi possível carregar</b><br>' + esc(e.message || e) + '<br><br><button class="btn pri" data-act="retry">Tentar de novo</button></div></div>'; return; }
+  initPresence(); warmBridge();
+  if (!stateCh) {
+    stateCh = sb.channel('garcom-state').on('postgres_changes', { event: '*', schema: 'public', table: 'app_state', filter: 'id=eq.gp_state' }, p => {
+      if (p.new && p.new.data) applyRemote(p.new); else poll();
+    }).subscribe();
+  }
+  timers.forEach(clearInterval);
+  timers = [setInterval(poll, 6000), setInterval(() => { if (['mesas', 'mesa'].includes(view.name)) render(); }, 30000), setInterval(updateDots, 3000), setInterval(askAgents, 20000), setInterval(warmBridge, 240000)];
+  if (cart.length === 0) { try { const c = JSON.parse(localStorage.getItem('gg_cart') || 'null'); if (c && c.items && c.items.length) { cart = c.items; cartMesa = c.mesa; } } catch (e) { /* ignora */ } }
+  route();
+}
+function logout() {
+  localStorage.removeItem('gg_session'); user = null; S = null; loginUser = null;
+  timers.forEach(clearInterval); timers = [];
+  if (stateCh) { sb.removeChannel(stateCh); stateCh = null; }
+  location.hash = ''; route();
+}
+
+/* ===================== ROTAS ===================== */
+function go(name, n) { const t = '#' + name + (n ? '/' + n : ''); if (location.hash === t) route(); else location.hash = t; }
+function route() {
+  closeSheet(); $('dialog').hidden = true;
+  if (!user) { renderLogin(); return; }
+  if (!S) return;
+  const [name, arg] = (location.hash || '#mesas').slice(1).split('/'); const n = parseInt(arg, 10);
+  const valid = n >= 1 && n <= TABLE_COUNT;
+  if (name === 'mesa' && valid) { view = { name: 'mesa', n }; renderMesa(); }
+  else if (name === 'cardapio' && valid) { view = { name: 'cardapio', n }; buildCardapio(); }
+  else { view = { name: 'mesas' }; renderMesas(); }
+  window.scrollTo(0, 0);
+}
+function render() {
+  if (!user || !S) return;
+  if (view.name === 'mesas') renderMesas(); else if (view.name === 'mesa') renderMesa(); else if (view.name === 'cardapio') refreshCardapio();
+}
+
+/* ===================== SALÃO ===================== */
+function renderMesas() {
+  setTop({ title: 'Salão', sub: new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }) });
+  const all = Array.from({ length: TABLE_COUNT }, (_, i) => i + 1).map(n => ({ n, st: mesaState(n) }));
+  const abertas = all.filter(x => x.st.key !== 'livre').length;
+  const contas = all.filter(x => ['conta', 'conferida'].includes(x.st.key)).length;
+  const F = [['todas', 'Todas', ''], ['minhas', 'Minhas', ''], ['abertas', 'Abertas', 'amber'], ['conta', 'Conta', 'ember'], ['livres', 'Livres', '']];
+  const keep = x => filter === 'todas' || (filter === 'minhas' && x.st.mine) || (filter === 'abertas' && x.st.key !== 'livre') ||
+    (filter === 'conta' && ['conta', 'conferida'].includes(x.st.key)) || (filter === 'livres' && x.st.key === 'livre');
+  const tiles = all.filter(keep).map(({ n, st }) => {
+    const mins = st.since ? ageMin(st.since) : 0, late = st.key === 'ocupada' && mins > LATE_MIN;
+    const sub = st.key === 'ocupada' ? money(st.total) : st.key === 'conta' ? 'Conta pedida' : st.key === 'conferida' ? 'No caixa' : st.key === 'aberta' ? 'Aberta' : 'Livre';
+    return '<button class="tile ' + st.key + (st.mine ? ' mine' : '') + (late ? ' late' : '') + '" data-act="tile" data-n="' + n + '" aria-label="Mesa ' + n + ', ' + STATE_LABEL[st.key] + '">' +
+      '<span class="n">' + String(n).padStart(2, '0') + '</span><span class="s">' + sub + '</span>' +
+      (st.key !== 'livre' && st.since ? '<span class="t">' + fmtAge(mins) + '</span>' : '') + '</button>';
+  }).join('') || '<div class="empty" style="grid-column:1/-1"><b>Nenhuma mesa aqui</b>Troque o filtro para ver as outras.</div>';
+  $('view').innerHTML = '<div class="summary"><span><b>' + abertas + '</b>abertas</span><span><b>' + contas + '</b>pedindo a conta</span></div>' +
+    '<div class="chips" role="group" aria-label="Filtrar mesas">' + F.map(([k, l, c]) => '<button class="chip" aria-pressed="' + (filter === k) + '" data-act="filter" data-k="' + k + '">' + (c ? '<i class="dot" style="background:var(--' + c + ')"></i>' : '') + l + '</button>').join('') + '</div>' +
+    '<div class="grid">' + tiles + '</div>';
+}
+
+/* ===================== MESA ===================== */
+function printStep(os) {
+  const o = os.find(x => x.closeRequestedAt) || {}, p = o.closePrint;
+  const stale = p === 'enviando' && Date.now() - (o.closePrintStartedAt || o.closeRequestedAt) > 70000;
+  if (p === 'impressa') return { cls: 'done', t: 'Pré-conta impressa no caixa', d: 'Retire a comanda e leve até a mesa.' };
+  if (p === 'enviando' && !stale) return { cls: 'now', t: 'Enviando para a impressora do caixa…', d: 'Aguarde a confirmação.' };
+  if (p === 'sem-agente') return { cls: 'bad', t: 'Impressora do caixa fora do ar', d: 'O caixa foi avisado. Peça a ele para imprimir, ou tente de novo.' };
+  if (p === 'incerto' || stale) return { cls: 'bad', t: 'Impressão sem confirmação', d: 'Confira no caixa se saiu a comanda antes de tentar de novo.' };
+  return { cls: 'bad', t: 'Não foi possível imprimir', d: 'O caixa foi avisado. Peça a ele para imprimir, ou tente de novo.' };
+}
+function renderMesa() {
+  const n = view.n, st = mesaState(n), os = st.orders;
+  setTop({ title: 'Mesa ' + String(n).padStart(2, '0'), sub: STATE_LABEL[st.key], back: true });
+  const info = st.info || {}, meta = [];
+  if (info.pessoas) meta.push(info.pessoas + (info.pessoas > 1 ? ' pessoas' : ' pessoa'));
+  if (info.ref) meta.push(info.ref);
+  if (st.since) meta.push('há ' + fmtAge(ageMin(st.since)));
+  const hero = '<div class="hero"><div class="big">' + String(n).padStart(2, '0') + '</div><div><span class="badge ' + st.key + '">' + STATE_LABEL[st.key] + '</span><div class="meta">' + esc(meta.join(' · ')) + '</div></div></div>';
+  let body = '', bar = '';
+  if (st.key === 'livre') {
+    body = '<div class="empty"><b>Esta mesa está livre</b>A mesa abre quando você enviar o primeiro pedido.</div>';
+    bar = '<button class="btn pri" data-act="add-order" data-n="' + n + '">Lançar pedido</button>';
+  } else if (st.key === 'aberta') {
+    body = '<div class="empty"><b>Nenhum pedido ainda</b>Lance o primeiro pedido desta mesa.</div><div style="text-align:center"><button class="link" data-act="release" data-n="' + n + '">Liberar mesa sem pedidos</button></div>';
+    bar = '<button class="btn pri" data-act="add-order" data-n="' + n + '">Adicionar pedido</button>';
+  } else {
+    body = os.map(o => '<section class="card"><header><span><b>Pedido #' + esc(o.id) + '</b> · ' + clock(o.at) + '</span><span>' + esc(o.by || '') + '</span></header>' +
+      o.items.map((x, i) => '<button class="item" data-act="edit-item" data-oid="' + esc(o.id) + '" data-idx="' + i + '"><span class="q">' + esc(x.qty) + '×</span><span class="n">' + esc(x.name) +
+        (x.det || []).map(d => '<span class="d">' + esc(d) + '</span>').join('') + (x.obs ? '<span class="o">Obs.: ' + esc(x.obs) + '</span>' : '') +
+        '</span><span class="p">' + money(x.qty * x.price) + '</span></button>').join('') + '</section>').join('');
+    const sub = os.reduce((s, o) => s + Number(o.sub ?? 0), 0), svc = os.reduce((s, o) => s + Number(o.svc || 0), 0);
+    body += '<div class="card totals"><div><span>Itens</span><span>' + money(sub) + '</span></div>' + (svc ? '<div><span>Serviço (' + esc(S.menu.svc) + '%)</span><span>' + money(svc) + '</span></div>' : '') + '<div class="tot"><span>Total da conta</span><span>' + money(st.total) + '</span></div></div>';
+    if (st.key === 'ocupada') {
+      bar = '<button class="btn" data-act="add-order" data-n="' + n + '">Adicionar pedido</button><button class="btn ember" data-act="ask-close" data-n="' + n + '">Pedir a conta</button>';
+    } else {
+      const ps = printStep(os), checked = st.key === 'conferida', o0 = os.find(x => x.billCheckedAt) || {};
+      body += '<section class="card"><header><span><b>Fechamento da conta</b></span><span>' + esc((os.find(x => x.closeRequestedAt) || {}).closeRequestedBy || '') + ' · ' + clock((os.find(x => x.closeRequestedAt) || {}).closeRequestedAt) + '</span></header><ol class="steps">' +
+        '<li class="' + ps.cls + '"><span class="nb">' + (ps.cls === 'done' ? '✓' : '1') + '</span><div><b>' + ps.t + '</b><span>' + ps.d + '</span></div></li>' +
+        '<li class="' + (checked ? 'done' : 'now') + '"><span class="nb">' + (checked ? '✓' : '2') + '</span><div><b>' + (checked ? 'Conta conferida com o cliente' : 'Conferir o valor com o cliente') + '</b><span>' + (checked ? 'Pagamento previsto: ' + esc(o0.payPref || 'não informado') : 'Leve a comanda à mesa e confirme o valor.') + '</span></div></li>' +
+        '<li class="' + (checked ? 'now' : '') + '"><span class="nb">3</span><div><b>Pagamento e baixa</b><span>' + (checked ? 'O caixa foi avisado. Você também pode receber aqui.' : 'Receba o pagamento aqui ou avise o caixa.') + '</span></div></li></ol></section>' +
+        '<div style="text-align:center">' + (checked ? '' : '<button class="link" data-act="checked" data-n="' + n + '">Prefere que o caixa dê a baixa? Avisar o caixa</button><br>') + '<button class="link" data-act="reopen" data-n="' + n + '">Reabrir a mesa para alterações</button></div>';
+      bar = '<button class="btn" data-act="reprint" data-n="' + n + '">Imprimir de novo</button><button class="btn sage" data-act="pay" data-n="' + n + '">Receber pagamento</button>';
+    }
+  }
+  $('view').innerHTML = hero + body + '<div class="bar">' + bar + '</div>';
+}
+
+async function askClose(n) {
+  const ok = await confirmDialog('Pedir a conta da mesa ' + n + '?', 'A pré-conta será impressa no caixa. Você leva até a mesa para conferir o valor com o cliente.', 'Pedir a conta');
+  if (!ok) return;
+  await requestClose(n, false);
+}
+async function requestClose(n, reprint) {
+  if (busy) return;
+  if (printing.has(n)) return toast('A impressão da mesa ' + n + ' já está em andamento.', 'warn');
+  const local = mesaOrders(n);
+  if (!local.length) return toast('A mesa ' + n + ' não tem pedidos em aberto.', 'warn');
+  const cents = os => os.reduce((s, o) => s + Math.round(Number(o.total || 0) * 100), 0);
+  printing.add(n);
+  toast(reprint ? 'Reenviando para a impressora do caixa…' : 'Pedindo a conta. Enviando para o caixa…');
+  const printNow = printBill(createBill(n, clone(local)));   // a impressão sai já, junto com a gravação
+  try {
+    const orders = await run(() => mutate(D => {
+      const os = mesaOrdersIn(D, n);
+      if (!os.length) throw new UserErr('A mesa ' + n + ' não tem pedidos em aberto.');
+      const now = Date.now();
+      os.forEach(o => {
+        if (!reprint || !o.closeRequestedAt) { o.closeRequestedAt = now; o.closeRequestedBy = user.name; o.closeRequestedById = user.id; delete o.billCheckedAt; delete o.billCheckedBy; delete o.payPref; }
+        o.closePrint = 'enviando'; o.closePrintStartedAt = now; delete o.closePrintAt;
+      });
+      return clone(os);
+    }));
+    let result = await printNow;
+    if (!orders) return;
+    if (cents(orders) !== cents(local)) { toast('A conta mudou. Reimprimindo com o valor novo.', 'warn'); result = await printBill(createBill(n, orders)); }
+    await mutate(D => { mesaOrdersIn(D, n).filter(o => o.closeRequestedAt).forEach(o => { o.closePrint = result; o.closePrintAt = Date.now(); }); }).catch(e => console.error(e));
+    if (result === 'impressa') toast('Pré-conta impressa. Retire no caixa.');
+    else toast(result === 'sem-agente' ? 'A impressora do caixa não respondeu. O caixa foi avisado.' : result === 'incerto' ? 'Impressão sem confirmação. Confira no caixa.' : 'Não foi possível imprimir. O caixa foi avisado.', 'warn');
+  } finally { printing.delete(n); }
+}
+function checkedSheet(n) {
+  window.__pay = '';
+  openSheet('<h2>Avisar o caixa</h2><p>Informe como o cliente vai pagar. O caixa confere e dá a baixa no PDV.</p><div class="opts" id="pay-opts">' +
+    PAYS.map(p => '<button class="opt" aria-pressed="false" data-act="pay-pick" data-p="' + esc(p) + '">' + esc(p) + '</button>').join('') +
+    '</div><div class="sheet-foot"><button class="btn" data-act="close-sheet">Voltar</button><button class="btn sage" data-act="do-checked" data-n="' + n + '">Avisar o caixa</button></div>');
+}
+async function doChecked(n) {
+  const method = window.__pay || '';
+  const r = await run(() => mutate(D => {
+    const os = mesaOrdersIn(D, n).filter(o => o.closeRequestedAt);
+    if (!os.length) throw new UserErr('A conta desta mesa não está mais pedida. Peça a conta de novo.');
+    const now = Date.now();
+    os.forEach(o => { o.billCheckedAt = now; o.billCheckedBy = user.name; if (method) o.payPref = method; else delete o.payPref; });
+    return true;
+  }));
+  if (r) { closeSheet(); toast('Caixa avisado. Aguarde a baixa.'); }
+}
+async function reopen(n) {
+  const ok = await confirmDialog('Reabrir a mesa ' + n + '?', 'A conta pedida será cancelada. Para fechar, peça a conta de novo.', 'Reabrir');
+  if (!ok) return;
+  const r = await run(() => mutate(D => { clearClose(mesaOrdersIn(D, n)); return true; }));
+  if (r) toast('Mesa ' + n + ' reaberta.');
+}
+async function release(n) {
+  const ok = await confirmDialog('Liberar a mesa ' + n + '?', 'Ela volta a ficar livre.', 'Liberar');
+  if (!ok) return;
+  const r = await run(() => mutate(D => {
+    if (mesaOrdersIn(D, n).length) throw new UserErr('A mesa já tem pedidos.');
+    delete D.mesaInfo[n]; return true;
+  }));
+  if (r) { toast('Mesa ' + n + ' liberada.'); go('mesas'); }
+}
+
+/* ---- receber pagamento (várias formas) ---- */
+let payTotal = 0, payLines = [];
+const caixaOpen = D => !!(D.caixa && (D.caixa.status || 'FECHADO') !== 'FECHADO');
+const toCents = v => Math.round(Number(String(v).replace(',', '.')) * 100);
+function calcPay(totalCents, lines) {
+  if (!(totalCents > 0)) return { error: 'O total da conta precisa ser maior que zero.' };
+  let cash = 0, other = 0; const req = [];
+  for (const l of lines) {
+    const a = Number(String(l.v).replace(',', '.'));
+    if (!PAYS.includes(l.m) || !Number.isFinite(a) || a < 0) return { error: 'Confira as formas de pagamento e os valores informados.' };
+    const c = Math.round(a * 100);
+    if (l.m === 'Dinheiro') cash += c; else other += c;
+    req.push({ method: l.m, amountCents: c });
+  }
+  if (other > totalCents) return { error: 'O valor das outras formas de pagamento não pode passar do total da conta.' };
+  const cashApplied = Math.min(cash, totalCents - other), by = new Map();
+  req.forEach(p => { if (p.method === 'Dinheiro' || p.amountCents === 0) return; by.set(p.method, (by.get(p.method) || 0) + p.amountCents); });
+  if (cashApplied) by.set('Dinheiro', cashApplied);
+  return { payments: [...by].map(([method, amountCents]) => ({ method, amountCents })), cashReceivedCents: cash, changeCents: cash - cashApplied, remainingCents: totalCents - (cashApplied + other) };
+}
+function openPay(n) {
+  const os = mesaOrders(n);
+  if (!os.length) return toast('A mesa ' + n + ' não tem pedidos em aberto.', 'warn');
+  if (!caixaOpen(S)) return toast('O caixa está fechado. Peça ao caixa para abrir antes de receber.', 'warn');
+  payTotal = os.reduce((s, o) => s + Math.round(Number(o.total || 0) * 100), 0);
+  const pref = (os.find(o => PAYS.includes(o.payPref)) || {}).payPref;
+  payLines = [{ m: pref || 'Dinheiro', v: (payTotal / 100).toFixed(2), auto: false }];
+  openSheet('<h2>Receber a conta da mesa ' + n + '</h2><p>Total ' + money(payTotal / 100) + '. Use mais de uma forma se o cliente for dividir o pagamento.</p>' +
+    '<div id="pay-lines"></div><button class="btn" style="width:100%;margin-top:10px" data-act="pay-add">+ Outra forma de pagamento</button>' +
+    '<div class="totals" id="pay-sum" style="padding:12px 0 0"></div>' +
+    '<div class="sheet-foot"><button class="btn" data-act="close-sheet">Voltar</button><button class="btn sage" id="pay-ok" data-act="pay-confirm" data-n="' + n + '">Confirmar pagamento</button></div>');
+  renderPayLines();
+}
+function renderPayLines() {
+  $('pay-lines').innerHTML = payLines.map((l, i) => '<div class="cline"><div class="row" style="margin-top:0">' +
+    '<select data-pl-m="' + i + '" aria-label="Forma de pagamento ' + (i + 1) + '" style="flex:1;min-width:0;background:var(--s2);color:var(--tx);border:1.5px solid var(--line);border-radius:12px;padding:12px;font:inherit">' +
+    PAYS.map(p => '<option' + (p === l.m ? ' selected' : '') + '>' + esc(p) + '</option>').join('') + '</select>' +
+    '<input data-pl-v="' + i + '" inputmode="decimal" value="' + esc(l.v) + '" aria-label="Valor em ' + esc(l.m) + '" style="width:112px;flex:none">' +
+    (payLines.length > 1 ? '<button class="ico" data-act="pay-rm" data-i="' + i + '" aria-label="Remover forma de pagamento">✕</button>' : '') + '</div></div>').join('');
+  $('pay-lines').querySelectorAll('[data-pl-m]').forEach(el => el.addEventListener('change', e => { payLines[+e.target.dataset.plM].m = e.target.value; updatePay(); }));
+  $('pay-lines').querySelectorAll('[data-pl-v]').forEach(el => el.addEventListener('input', e => {
+    const i = +e.target.dataset.plV; payLines[i].v = e.target.value;
+    if (payLines[i].auto) payLines[i].auto = false;
+    const a = payLines.findIndex((l, k) => l.auto && k !== i);
+    if (a >= 0) {
+      const others = payLines.reduce((s, l, k) => k === a ? s : s + Math.max(0, toCents(l.v) || 0), 0);
+      payLines[a].v = (Math.max(0, payTotal - others) / 100).toFixed(2);
+      const inp = $('pay-lines').querySelector('[data-pl-v="' + a + '"]'); if (inp) inp.value = payLines[a].v;
+    }
+    updatePay();
+  }));
+  updatePay();
+}
+function updatePay() {
+  const c = calcPay(payTotal, payLines), ok = !c.error && c.remainingCents === 0;
+  const paid = Number.isFinite(c.remainingCents) ? payTotal - c.remainingCents : 0;
+  $('pay-sum').innerHTML = '<div><span>Total da conta</span><span>' + money(payTotal / 100) + '</span></div>' +
+    (c.error ? '<div style="color:var(--ember)"><span>' + esc(c.error) + '</span></div>' :
+      '<div><span>Recebido</span><span>' + money(paid / 100) + '</span></div>' +
+      (c.remainingCents > 0 ? '<div class="tot" style="color:var(--ember)"><span>Falta</span><span>' + money(c.remainingCents / 100) + '</span></div>'
+        : '<div class="tot" style="color:var(--sage)"><span>Troco</span><span>' + money(c.changeCents / 100) + '</span></div>'));
+  $('pay-ok').disabled = !ok;
+}
+function payAdd() {
+  const others = payLines.reduce((s, l) => s + Math.max(0, toCents(l.v) || 0), 0);
+  const used = new Set(payLines.map(l => l.m)), m = PAYS.find(p => !used.has(p)) || 'Dinheiro';
+  payLines.push({ m, v: (Math.max(0, payTotal - others) / 100).toFixed(2), auto: true });
+  renderPayLines();
+}
+function payRemove(i) {
+  const wasAuto = payLines[i].auto; payLines.splice(i, 1);
+  if (wasAuto && payLines.length > 1) payLines[payLines.length - 1].auto = true;
+  renderPayLines();
+}
+async function confirmPay(n) {
+  const c = calcPay(payTotal, payLines);
+  if (c.error) return toast(c.error, 'warn');
+  if (c.remainingCents !== 0) return toast('Ainda falta ' + money(c.remainingCents / 100) + ' para fechar a conta.', 'warn');
+  const expected = payTotal;
+  const r = await run(() => mutate(D => {
+    if (!caixaOpen(D)) throw new UserErr('O caixa está fechado. Peça ao caixa para abrir antes de receber.');
+    const orders = mesaOrdersIn(D, n);
+    if (!orders.length) throw new UserErr('Os pedidos desta conta já foram pagos ou cancelados.');
+    const total = orders.reduce((s, o) => s + Math.round(Number(o.total || 0) * 100), 0);
+    if (total !== expected) throw new UserErr('A conta mudou para ' + money(total / 100) + '. Feche esta tela e confira o novo valor.');
+    const balances = orders.map(o => Math.round(Number(o.total || 0) * 100));
+    const alloc = orders.map(() => c.payments.map(() => 0));
+    c.payments.forEach((p, pi) => {
+      let left = p.amountCents;
+      for (let oi = 0; oi < orders.length && left > 0; oi++) { const a = Math.min(balances[oi], left); alloc[oi][pi] += a; balances[oi] -= a; left -= a; }
+      if (left > 0) throw new UserErr('Não foi possível distribuir o pagamento entre os pedidos. Confira os valores.');
+    });
+    D.caixa.movs = Array.isArray(D.caixa.movs) ? D.caixa.movs : [];
+    const ts = Date.now(); let changeDone = false;
+    orders.forEach((o, oi) => {
+      const parts = c.payments.map((p, pi) => ({ method: p.method, amount: alloc[oi][pi] / 100 })).filter(p => p.amount > 0);
+      o.paid = true; o.pay = parts.map(p => p.method).join(' + '); o.paymentDetails = parts; o.change = 0; o.paidAt = ts;
+      o.paidBy = user.name; o.paidVia = 'app-garcom';
+      o.status = 'PRONTO'; o.readyAt = o.readyAt || ts;
+      parts.forEach(p => {
+        const mv = { t: ts, type: 'Venda', desc: 'Pedido Nº ' + o.id + ' (Mesa ' + o.mesa + ')', pay: p.method, v: p.amount, orderId: o.id, orderType: o.type, by: o.by || '' };
+        if (p.method === 'Dinheiro' && !changeDone) { mv.cashReceived = c.cashReceivedCents / 100; mv.change = c.changeCents / 100; o.change = c.changeCents / 100; changeDone = true; }
+        D.caixa.movs.push(mv);
+      });
+    });
+    return { change: c.changeCents / 100 };
+  }));
+  if (r) { closeSheet(); toast('Conta da mesa ' + n + ' paga.' + (r.change > 0 ? ' Troco: ' + money(r.change) + '.' : '')); go('mesas'); }
+}
+
+/* ---- editar / remover item ---- */
+async function openEditItem(oid, idx) {
+  const o = S.orders.find(x => String(x.id) === String(oid)), it = o && o.items[idx];
+  if (!o || !it || !isOpen(o)) return toast('O item não está mais disponível.', 'warn');
+  const n = Number(o.mesa);
+  if (mesaOrders(n).some(x => x.closeRequestedAt)) {
+    const ok = await confirmDialog('A conta já foi pedida', 'Para alterar, a conta pedida será cancelada e você precisará pedir a conta de novo.', 'Alterar mesmo assim');
+    if (!ok) return;
+    window.__reopenOk = true;
+  } else window.__reopenOk = false;
+  window.__edit = { oid, idx, qty: Number(it.qty), sig: itemSig(it) };
+  openSheet('<h2>' + esc(it.name) + '</h2><p>' + esc((it.det || []).join(' · ') || money(it.price) + ' cada') + '</p>' +
+    '<label>Quantidade</label><div class="stepper"><button data-act="eq" data-d="-1" aria-label="Diminuir">−</button><output id="eq-out">' + it.qty + '</output><button data-act="eq" data-d="1" aria-label="Aumentar">+</button></div>' +
+    '<label for="edit-obs">Observação</label><textarea id="edit-obs" rows="2" maxlength="120" placeholder="Ex.: sem cebola">' + esc(it.obs || '') + '</textarea>' +
+    '<p style="margin-top:12px;font-size:13px">Se a cozinha já recebeu o pedido, avise-a da alteração.</p>' +
+    '<div class="sheet-foot"><button class="btn danger" data-act="rm-item">Remover</button><button class="btn pri" data-act="save-item">Salvar</button></div>');
+}
+async function saveItem(remove) {
+  const e = window.__edit, obs = ($('edit-obs') || { value: '' }).value.trim();
+  if (remove) {
+    const ok = await confirmDialog('Remover este item?', 'Se for o último item do pedido, o pedido inteiro será cancelado. Avise a cozinha.', 'Remover', true);
+    if (!ok) return;
+  }
+  const r = await run(() => mutate(D => {
+    const o = D.orders.find(x => String(x.id) === String(e.oid)), it = o && o.items && o.items[e.idx];
+    if (!o || o.type !== 'MESA' || !isOpen(o) || !it) throw new UserErr('O item não está mais disponível.');
+    if (itemSig(it) !== e.sig) throw new UserErr('O pedido foi alterado em outro aparelho. Confira os itens e tente de novo.');
+    const table = mesaOrdersIn(D, Number(o.mesa));
+    if (table.some(x => x.closeRequestedAt)) { if (!window.__reopenOk) throw new UserErr('A conta desta mesa foi pedida. Reabra a mesa para alterar.'); clearClose(table); }
+    const oldSub = Number(o.sub) || 0, oldSvc = Number(o.svc) || 0, name = it.name;
+    let act;
+    if (remove || e.qty <= 0) {
+      if (o.items.length === 1) { o.status = 'CANCELADO'; act = 'cancelou o pedido'; }
+      else { o.items.splice(e.idx, 1); recalc(o, oldSub, oldSvc); act = 'removeu ' + name; }
+    } else { it.qty = e.qty; it.obs = obs; recalc(o, oldSub, oldSvc); act = 'alterou ' + name + ' para ' + e.qty + 'x'; }
+    (o.log = o.log || []).push({ at: Date.now(), by: user.name, act });
+    return act;
+  }));
+  if (r) { closeSheet(); toast('Feito: ' + r + '. Avise a cozinha.'); }
+}
+
+/* ===================== CARDÁPIO / NOVO PEDIDO ===================== */
+function promo(key, regular) {
+  const p = Number(S.menu.promoPrices[key]);
+  return S.menu.promotionDays.includes(new Date().getDay()) && Number.isFinite(p) && p >= 0 && regular > 0 && p < regular ? p : regular;
+}
+function menuItems() {
+  const M = S.menu, out = [];
+  PZ.forEach(p => out.push({ c: 'Pizzas', n: 'Pizza ' + p[0], f: p[0], d: p[1], pz: 0 }));
+  DOCE.forEach(p => out.push({ c: 'Pizzas Doces', n: 'Pizza ' + p[0], f: p[0], d: p[1], pz: 1 }));
+  Object.keys(M.cats).forEach((c, ci) => M.cats[c].forEach((it, ii) => out.push({ c, n: it[0], d: it[2] || '', p: promo('item:' + ci + ':' + ii, it[1]), reg: it[1] })));
+  M.customItems.forEach(it => out.push({ c: it.category, n: it.name, d: it.description || '', p: promo('custom:' + it.id, it.price), reg: it.price }));
+  return out;
+}
+function persistCart() { localStorage.setItem('gg_cart', JSON.stringify({ mesa: cartMesa, items: cart })); }
+function addCart(x) {
+  const f = cart.find(c => c.name === x.name && c.category === x.category && !c.det.length && !x.det.length && c.obs === x.obs && c.price === x.price);
+  f ? f.qty += x.qty : cart.push(x); persistCart(); refreshCardapio();
+}
+const cartSub = () => cart.reduce((a, x) => a + x.qty * x.price, 0);
+const cartSvc = () => svcOn ? +(cartSub() * (Number(S.menu.svc) || 0) / 100).toFixed(2) : 0;
+const cartCount = () => cart.reduce((a, x) => a + x.qty, 0);
+
+function buildCardapio() {
+  const n = view.n;
+  if (cartMesa !== n) { cart = []; cartMesa = n; svcOn = Number(S.menu.svc) > 0; persistCart(); }
+  setTop({ title: 'Mesa ' + String(n).padStart(2, '0'), sub: 'Novo pedido', back: true });
+  menuQuery = '';
+  $('view').innerHTML = '<div class="menu-head"><input id="menu-q" type="search" placeholder="Buscar no cardápio" aria-label="Buscar no cardápio" autocomplete="off"><div class="chips" id="menu-cats" style="margin-top:10px;margin-bottom:0"></div></div><div class="menu-list" id="menu-list"></div><div id="cartbar-slot"></div>';
+  $('menu-q').addEventListener('input', e => { menuQuery = e.target.value; refreshMenuList(); });
+  refreshCardapio();
+}
+function refreshCardapio() {
+  if (!$('menu-list')) return buildCardapio();
+  const cats = ['Pizzas', 'Pizzas Doces', ...Object.keys(S.menu.cats), ...[...new Set(S.menu.customItems.map(i => i.category))].filter(c => !(c in S.menu.cats))].filter(c => c !== 'Restaurante' || (S.menu.cats.Restaurante || []).length || S.menu.customItems.some(i => i.category === 'Restaurante'));
+  $('menu-cats').innerHTML = cats.map(c => '<button class="chip" aria-pressed="' + (c === menuCat && !menuQuery) + '" data-act="cat" data-c="' + esc(c) + '">' + esc(c) + '</button>').join('');
+  refreshMenuList();
+  const k = cartCount();
+  $('cartbar-slot').innerHTML = k ? '<button class="cartbar" data-act="open-cart"><span>Revisar pedido · ' + k + (k > 1 ? ' itens' : ' item') + '</span><b>' + money(cartSub() + cartSvc()) + '</b></button>' : '';
+}
+function refreshMenuList() {
+  const M = S.menu, q = norm(menuQuery.trim()), all = menuItems();
+  lastItems = [];
+  let html = '';
+  const rowOf = (i, idx) => {
+    const inCart = cart.filter(c => c.name === i.n).reduce((a, c) => a + c.qty, 0);
+    const price = i.pz !== undefined ? '<span class="p" style="color:var(--mu)">Escolher tamanho</span>' : i.p ? '<span class="p ' + (i.p !== i.reg ? 'promo' : '') + '">' + money(i.p) + (i.p !== i.reg ? ' · promoção' : '') + '</span>' : '<span class="p" style="color:var(--ember)">Sem preço</span>';
+    return '<button class="mi" data-act="pick" data-i="' + idx + '"><span><span class="n">' + esc(i.n) + '</span><span class="d">' + esc(i.d) + '</span></span><span class="right">' + price + '<span class="add" aria-hidden="true">+' + (inCart ? '<em>' + inCart + '</em>' : '') + '</span></span></button>';
+  };
+  if (!q && (menuCat === 'Pizzas' || menuCat === 'Pizzas Doces')) {
+    const doce = menuCat === 'Pizzas Doces', prices = doce ? M.pd : M.pt;
+    html = SIZES.map((z, s) => ({ z, s })).filter(({ s }) => prices[s] > 0).map(({ z, s }) => {
+      const p = promo('pizza:' + (doce ? 'pd' : 'pt') + ':' + s, prices[s]);
+      return '<button class="mi" data-act="pizza-size" data-s="' + s + '" data-d="' + (doce ? 1 : 0) + '"><span><span class="n">Pizza ' + z + '</span><span class="d">Escolha os sabores depois do tamanho · até ' + (Number(M.mf[s]) || 4) + ' sabores</span></span><span class="right"><span class="p ' + (p !== prices[s] ? 'promo' : '') + '">' + money(p) + (p !== prices[s] ? ' · promoção' : '') + '</span><span class="add" aria-hidden="true">+</span></span></button>';
+    }).join('') || '<div class="empty"><b>Sem preços de pizza</b>Defina os preços no PDV, em Cardápio / Preços.</div>';
+  } else {
+    const list = all.filter(i => q ? norm(i.n).includes(q) : i.c === menuCat);
+    html = list.map(i => { lastItems.push(i); return rowOf(i, lastItems.length - 1); }).join('') || '<div class="empty"><b>Nada encontrado</b>Tente outro nome.</div>';
+  }
+  $('menu-list').innerHTML = html;
+}
+
+/* ---- pizza ---- */
+function pmKind() {
+  const hasS = pm.fl.some(f => PZ.some(p => p[0] === f)), hasD = pm.fl.some(f => DOCE.some(p => p[0] === f));
+  return { mixed: hasS && hasD, sweet: hasD && !hasS };
+}
+function pmBase(s) {
+  const M = S.menu, k = pmKind();
+  return k.mixed ? Math.max(promo('pizza:pt:' + s, M.pt[s]), promo('pizza:pd:' + s, M.pd[s]))
+    : promo('pizza:' + (k.sweet ? 'pd' : 'pt') + ':' + s, (k.sweet ? M.pd : M.pt)[s]);
+}
+const pmUnit = () => pmBase(pm.s) + pm.ac.reduce((a, i) => a + Number(S.menu.ac[i][1] || 0), 0);
+const pmMax = () => Number(S.menu.mf[pm.s]) || 4;
+function openPizza(flavor, size, doce) {
+  const M = S.menu, avail = SIZES.map((_, i) => i).filter(i => M.pt[i] > 0 || M.pd[i] > 0);
+  if (!avail.length) return toast('Defina os preços das pizzas no PDV.', 'warn');
+  pm = { s: size != null && avail.includes(size) ? size : (avail.includes(2) ? 2 : avail[0]), fl: flavor ? [flavor] : [], ac: [], q: 1, o: '', search: '', doce: !!doce, avail };
+  openSheet('<h2>Montar pizza</h2><p id="pm-sub"></p><label>Tamanho</label><div class="sizes" id="pm-sizes"></div>' +
+    '<label id="pm-fl-label">Sabores</label><div class="picked" id="pm-picked"></div><input id="pm-search" type="search" placeholder="Filtrar sabores" aria-label="Filtrar sabores" autocomplete="off"><div class="flv" id="pm-flv"></div>' +
+    '<div id="pm-xwrap"><label>Acréscimos</label><div class="xtra" id="pm-x"></div></div>' +
+    '<label>Quantidade</label><div class="stepper"><button data-act="pq" data-d="-1" aria-label="Diminuir">−</button><output id="pq-out">1</output><button data-act="pq" data-d="1" aria-label="Aumentar">+</button></div>' +
+    '<label for="pm-obs">Observação</label><input id="pm-obs" maxlength="120" placeholder="Ex.: sem cebola, bem passada">' +
+    '<div class="sheet-foot"><button class="btn" data-act="close-sheet">Cancelar</button><button class="btn pri" id="pm-add" data-act="pm-add">Adicionar</button></div>');
+  $('pm-search').addEventListener('input', e => { pm.search = e.target.value; renderPMFlavors(); });
+  $('pm-obs').addEventListener('input', e => { pm.o = e.target.value; });
+  renderPM();
+}
+function renderPM() {
+  const M = S.menu;
+  $('pm-sizes').innerHTML = pm.avail.map(s => '<button class="opt" aria-pressed="' + (pm.s === s) + '" data-act="pm-size" data-s="' + s + '">' + SIZES[s] + '<small>' + money(pmBase(s) || M.pt[s] || M.pd[s]) + '</small></button>').join('');
+  $('pm-sub').textContent = 'Até ' + pmMax() + ' sabores. Salgada com doce vale o maior preço.';
+  $('pm-fl-label').textContent = 'Sabores (' + pm.fl.length + '/' + pmMax() + ')';
+  $('pm-picked').innerHTML = pm.fl.map(f => '<button data-act="pm-fl" data-f="' + esc(f) + '" aria-label="Tirar ' + esc(f) + '">' + esc(f) + ' ✕</button>').join('');
+  $('pm-xwrap').hidden = !M.ac.length;
+  $('pm-x').innerHTML = M.ac.map((a, i) => '<button aria-pressed="' + pm.ac.includes(i) + '" data-act="pm-ac" data-i="' + i + '">' + esc(a[0]) + (a[1] ? '<br><small>+' + money(a[1]) + '</small>' : '') + '</button>').join('');
+  renderPMFlavors();
+  const unit = pmUnit();
+  $('pm-add').textContent = 'Adicionar · ' + money(unit * pm.q);
+}
+function renderPMFlavors() {
+  const L = pm.doce ? [...DOCE, ...PZ] : [...PZ, ...DOCE], q = norm(pm.search.trim());
+  $('pm-flv').innerHTML = L.filter(p => !q || norm(p[0]).includes(q)).map(p => '<button aria-pressed="' + pm.fl.includes(p[0]) + '" data-act="pm-fl" data-f="' + esc(p[0]) + '"><b>' + esc(p[0]) + (DOCE.includes(p) ? ' <small>(doce)</small>' : '') + '</b><small>' + esc(p[1]) + '</small></button>').join('') || '<div class="empty">Nenhum sabor encontrado.</div>';
+}
+function pmAdd() {
+  const M = S.menu;
+  if (!pm.fl.length) return toast('Escolha pelo menos 1 sabor.', 'warn');
+  const k = pmKind();
+  if (k.mixed && (!M.pt[pm.s] || !M.pd[pm.s])) return toast('Faltam os preços de pizza salgada e doce deste tamanho. Defina no PDV.', 'warn');
+  if (!pmUnit() || !(k.sweet ? M.pd : M.pt)[pm.s]) return toast('Este tamanho está sem preço. Defina no PDV.', 'warn');
+  addCart({ name: 'Pizza ' + SIZES[pm.s] + (k.sweet ? ' Doce' : ''), category: k.sweet ? 'Pizzas Doces' : 'Pizzas', qty: pm.q, price: pmUnit(), det: [...pm.fl, ...pm.ac.map(i => '+ ' + M.ac[i][0])], obs: pm.o.trim() });
+  closeSheet(); toast('Pizza adicionada ao pedido');
+}
+
+/* ---- carrinho ---- */
+function openCart() {
+  if (!cart.length) return;
+  const lines = cart.map((x, i) => '<div class="cline"><div class="top2"><span>' + esc(x.name) + '</span><span>' + money(x.qty * x.price) + '</span></div>' +
+    (x.det.length ? '<small>' + esc(x.det.join(' · ')) + '</small>' : '') +
+    '<div class="row"><div class="stepper"><button data-act="cq" data-i="' + i + '" data-d="-1" aria-label="Diminuir ' + esc(x.name) + '">−</button><output>' + x.qty + '</output><button data-act="cq" data-i="' + i + '" data-d="1" aria-label="Aumentar ' + esc(x.name) + '">+</button></div>' +
+    '<input data-obs="' + i + '" value="' + esc(x.obs || '') + '" placeholder="Observação" maxlength="120" aria-label="Observação de ' + esc(x.name) + '"></div></div>').join('');
+  const svcPct = Number(S.menu.svc) || 0;
+  openSheet('<h2>Pedido da mesa ' + cartMesa + '</h2><p>Confira antes de enviar para a cozinha.</p>' + lines +
+    (svcPct ? '<div class="switch"><span>Serviço de ' + svcPct + '%</span><button aria-pressed="' + svcOn + '" data-act="svc" aria-label="Cobrar serviço"></button></div>' : '') +
+    '<div class="totals" style="padding:6px 0"><div><span>Itens</span><span>' + money(cartSub()) + '</span></div>' + (cartSvc() ? '<div><span>Serviço</span><span>' + money(cartSvc()) + '</span></div>' : '') + '<div class="tot"><span>Total</span><span>' + money(cartSub() + cartSvc()) + '</span></div></div>' +
+    '<div class="sheet-foot"><button class="btn" data-act="close-sheet">Continuar escolhendo</button><button class="btn pri" data-act="send-order">Enviar pedido</button></div>');
+  $('sheet').querySelectorAll('[data-obs]').forEach(inp => inp.addEventListener('input', e => { cart[+e.target.dataset.obs].obs = e.target.value.trim(); persistCart(); }));
+}
+async function sendOrder() {
+  const n = cartMesa;
+  if (!cart.length) return;
+  const wasLocked = mesaOrders(n).some(o => o.closeRequestedAt);
+  if (wasLocked) {
+    const ok = await confirmDialog('A conta já foi pedida', 'Enviar um novo pedido cancela a conta pedida. Depois será preciso pedir a conta de novo.', 'Enviar mesmo assim');
+    if (!ok) return;
+  }
+  const items = clone(cart), withSvc = svcOn, info = S.mesaInfo[n] || {};
+  const o = await run(() => mutate(D => {
+    const table = mesaOrdersIn(D, n);
+    if (table.some(x => x.closeRequestedAt)) { if (!wasLocked) throw new UserErr('A conta desta mesa acabou de ser pedida. Reabra a mesa para lançar mais itens.'); clearClose(table); }
+    const pct = Number((D.menu && D.menu.svc) !== undefined ? D.menu.svc : 10) || 0;
+    const sub = items.reduce((a, x) => a + x.qty * x.price, 0);
+    const svc = withSvc ? +(sub * pct / 100).toFixed(2) : 0;
+    let id = D.seq; while (D.orders.some(x => String(x.id) === String(id))) id++;
+    D.seq = id + 1;
+    const ord = { id, type: 'MESA', serviceType: '', printRequested: true, mesa: n, cli: '', tel: '', end: '', bairro: '', items, taxa: 0, svc, svcPct: pct, by: user.name, byId: user.id,
+      at: Date.now(), status: 'PENDENTE', paid: false, sub, total: +(sub + svc).toFixed(2), origem: 'app-garcom' };
+    if (info.pessoas) ord.pessoas = info.pessoas;
+    if (info.ref) ord.mesaRef = info.ref;
+    D.orders.push(ord);
+    return ord;
+  }));
+  if (o) { cart = []; persistCart(); toast('Pedido #' + o.id + ' enviado para a cozinha'); go('mesa', n); }
+}
+
+/* ===================== EVENTOS ===================== */
+const actions = {
+  'pick-user': d => { loginUser = users.find(u => String(u.id) === d.id); pinBuf = ''; renderLogin(); },
+  'login-back': () => { loginUser = null; pinBuf = ''; renderLogin(); },
+  pin: d => pinKey(d.k),
+  retry: () => startSession(user, false),
+  back: () => { if (view.name === 'cardapio' && mesaState(view.n).key !== 'livre') go('mesa', view.n); else go('mesas'); },
+  'menu-user': async () => { if (await confirmDialog('Sair, ' + user.name.split(' ')[0] + '?', 'Você precisará digitar o PIN para entrar de novo.', 'Sair')) logout(); },
+  filter: d => { filter = d.k; renderMesas(); },
+  tile: d => { const n = +d.n, st = mesaState(n); if (st.key === 'livre') go('cardapio', n); else go('mesa', n); },
+  'add-order': d => go('cardapio', +d.n),
+  'ask-close': d => askClose(+d.n),
+  reprint: d => requestClose(+d.n, true),
+  checked: d => checkedSheet(+d.n),
+  pay: d => openPay(+d.n),
+  'pay-add': () => payAdd(),
+  'pay-rm': d => payRemove(+d.i),
+  'pay-confirm': d => confirmPay(+d.n),
+  'pay-pick': (d, el) => { window.__pay = window.__pay === d.p ? '' : d.p; document.querySelectorAll('#pay-opts .opt').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.p === window.__pay))); },
+  'do-checked': d => doChecked(+d.n),
+  reopen: d => reopen(+d.n),
+  release: d => release(+d.n),
+  'edit-item': d => openEditItem(d.oid, +d.idx),
+  eq: d => { const e = window.__edit; e.qty = Math.min(99, Math.max(1, e.qty + +d.d)); $('eq-out').textContent = e.qty; },
+  'save-item': () => saveItem(false),
+  'rm-item': () => saveItem(true),
+  cat: d => { menuCat = d.c; $('menu-q').value = ''; menuQuery = ''; refreshCardapio(); },
+  pick: d => {
+    const i = lastItems[+d.i]; if (!i) return;
+    if (i.pz !== undefined) return openPizza(i.f, null, i.pz === 1);
+    if (!i.p) return toast('Item sem preço. Defina no PDV, em Cardápio / Preços.', 'warn');
+    addCart({ name: i.n, category: i.c, qty: 1, price: i.p, det: [], obs: '' });
+  },
+  'pizza-size': d => openPizza(null, +d.s, d.d === '1'),
+  'pm-size': d => { pm.s = +d.s; if (pm.fl.length > pmMax()) { pm.fl = pm.fl.slice(0, pmMax()); toast('Tamanho ' + SIZES[pm.s] + ': máximo de ' + pmMax() + ' sabores.', 'warn'); } renderPM(); },
+  'pm-fl': d => { const i = pm.fl.indexOf(d.f); if (i >= 0) pm.fl.splice(i, 1); else if (pm.fl.length >= pmMax()) return toast('Pizza ' + SIZES[pm.s] + ': máximo de ' + pmMax() + ' sabores.', 'warn'); else pm.fl.push(d.f); renderPM(); },
+  'pm-ac': d => { const i = +d.i, k = pm.ac.indexOf(i); k >= 0 ? pm.ac.splice(k, 1) : pm.ac.push(i); renderPM(); },
+  pq: d => { pm.q = Math.min(99, Math.max(1, pm.q + +d.d)); $('pq-out').textContent = pm.q; renderPM(); },
+  'pm-add': () => pmAdd(),
+  'open-cart': () => openCart(),
+  cq: d => { const i = +d.i; cart[i].qty += +d.d; if (cart[i].qty < 1) cart.splice(i, 1); persistCart(); refreshCardapio(); cart.length ? openCart() : closeSheet(); },
+  svc: () => { svcOn = !svcOn; openCart(); },
+  'send-order': () => sendOrder(),
+  'close-sheet': () => closeSheet()
+};
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]'); if (!el) return;
+  const fn = actions[el.dataset.act]; if (fn) fn(el.dataset, el);
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('sheet').hidden) closeSheet(); });
+window.addEventListener('hashchange', route);
+window.addEventListener('online', () => { poll(); askAgents(); });
+window.addEventListener('offline', () => setOnline(false));
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { poll(); askAgents(); } });
+
+/* ===================== INÍCIO ===================== */
+(async function boot() {
+  if (!sb) { $('view').innerHTML = '<div class="center"><div><b>Não foi possível carregar o app</b><br>A biblioteca do Supabase não abriu. Confira a internet e recarregue a página.</div></div>'; return; }
+  try {
+    const { data, error } = await sb.from('usuarios').select('*').eq('active', true);
+    if (error) throw error;
+    users = (data || []).filter(u => ROLES_OK.includes(u.role)).sort((a, b) => String(a.name).localeCompare(String(b.name), 'pt-BR'));
+  } catch (e) { console.error(e); setOnline(false); toast('Não foi possível carregar a lista de funcionários.', 'err'); }
+  try {
+    const s = JSON.parse(localStorage.getItem('gg_session') || 'null');
+    const u = s && users.find(x => String(x.id) === String(s.id) && String(x.pin) === String(s.pin));
+    if (u) return startSession(u, false);
+  } catch (e) { /* sem sessão salva */ }
+  renderLogin();
+})();
+</script>
+</body>
+</html>
