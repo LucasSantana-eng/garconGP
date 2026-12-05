@@ -329,22 +329,46 @@ function minimal(D) {
 /* ===================== REGRAS DE MESA ===================== */
 const mesaOrdersIn = (D, n) => D.orders.filter(o => o.type === 'MESA' && Number(o.mesa) === n && isOpen(o));
 const mesaOrders = n => mesaOrdersIn(S, n);
+function mesaOwner(D, n) {
+  const info = D.mesaInfo[n] || {};
+  const orders = mesaOrdersIn(D, n).slice().sort((a, b) => Number(a.at) - Number(b.at));
+  const infoIsOpen = info.openedAt && Date.now() - Number(info.openedAt) < OPEN_TTL
+    && !D.orders.some(o => o.type === 'MESA' && Number(o.mesa) === n && Number(o.at) >= Number(info.openedAt));
+  const ownerId = (orders.length || infoIsOpen) ? info.byId || (orders.find(o => o.byId != null) || {}).byId || null : null;
+  const owner = users.find(u => String(u.id) === String(ownerId));
+  const order = orders.find(o => String(o.byId) === String(ownerId));
+  return { id: ownerId, name: owner ? owner.name : order ? order.by : '' };
+}
+function canOperateMesa(D, n) {
+  const owner = mesaOwner(D, n);
+  return !owner.id || String(owner.id) === String(user.id) || ['GERENTE', 'ADMIN'].includes(user.role);
+}
+function mesaLockMessage(D, n) {
+  const owner = mesaOwner(D, n);
+  return 'Mesa atendida por ' + (owner.name || 'outro garçom') + '. Somente o responsável ou um gerente/admin pode alterá-la.';
+}
+function requireMesaAccess(D, n) {
+  const owner = mesaOwner(D, n);
+  if (!canOperateMesa(D, n)) throw new UserErr(mesaLockMessage(D, n));
+}
 function mesaState(n) {
   const orders = mesaOrders(n);
+  const owner = mesaOwner(S, n);
   if (orders.length) {
     const req = orders.some(o => o.closeRequestedAt);
     const chk = req && orders.every(o => o.billCheckedAt);
     const total = orders.reduce((s, o) => s + Number(o.total || 0), 0);
     const since = Math.min(...orders.map(o => Number(o.at) || Date.now()));
-    const mine = orders.some(o => String(o.byId) === String(user.id)) || String((S.mesaInfo[n] || {}).byId) === String(user.id);
-    return { key: chk ? 'conferida' : req ? 'conta' : 'ocupada', orders, total, since, mine, info: S.mesaInfo[n] };
+    const mine = String(owner.id) === String(user.id);
+    return { key: chk ? 'conferida' : req ? 'conta' : 'ocupada', orders, total, since, mine, owner, canOperate: canOperateMesa(S, n), info: S.mesaInfo[n] };
   }
   const info = S.mesaInfo[n];
   if (info && Date.now() - info.openedAt < OPEN_TTL
       && !S.orders.some(o => o.type === 'MESA' && Number(o.mesa) === n && Number(o.at) >= info.openedAt)) {
-    return { key: 'aberta', orders: [], total: 0, since: info.openedAt, mine: String(info.byId) === String(user.id), info };
+    const mine = String(owner.id) === String(user.id);
+    return { key: 'aberta', orders: [], total: 0, since: info.openedAt, mine, owner, canOperate: canOperateMesa(S, n), info };
   }
-  return { key: 'livre', orders: [], total: 0, mine: false };
+  return { key: 'livre', orders: [], total: 0, mine: false, owner: null, canOperate: true };
 }
 const STATE_LABEL = { livre: 'Livre', aberta: 'Aberta', ocupada: 'Em consumo', conta: 'Conta pedida', conferida: 'Aguardando o caixa' };
 
@@ -659,38 +683,43 @@ function renderMesa() {
   const info = st.info || {}, meta = [];
   if (info.pessoas) meta.push(info.pessoas + (info.pessoas > 1 ? ' pessoas' : ' pessoa'));
   if (info.ref) meta.push(info.ref);
+  if (st.owner && st.owner.name) meta.push('Atendendo: ' + st.owner.name);
   if (st.since) meta.push('há ' + fmtAge(ageMin(st.since)));
   const hero = '<div class="hero"><div class="big">' + String(n).padStart(2, '0') + '</div><div><span class="badge ' + st.key + '">' + STATE_LABEL[st.key] + '</span><div class="meta">' + esc(meta.join(' · ')) + '</div></div></div>';
   let body = '', bar = '';
+  const lockNotice = st.canOperate ? '' : '<div class="empty"><b>Mesa em atendimento</b>Esta mesa está bloqueada para alterações. Somente ' +
+    esc(st.owner && st.owner.name ? st.owner.name : 'o garçom responsável') + ' ou um gerente/admin pode operar.</div>';
   if (st.key === 'livre') {
     body = '<div class="empty"><b>Esta mesa está livre</b>A mesa abre quando você enviar o primeiro pedido.</div>';
-    bar = '<button class="btn pri" data-act="add-order" data-n="' + n + '">Lançar pedido</button>';
+    if (st.canOperate) bar = '<button class="btn pri" data-act="add-order" data-n="' + n + '">Lançar pedido</button>';
   } else if (st.key === 'aberta') {
-    body = '<div class="empty"><b>Nenhum pedido ainda</b>Lance o primeiro pedido desta mesa.</div><div style="text-align:center"><button class="link" data-act="release" data-n="' + n + '">Liberar mesa sem pedidos</button></div>';
-    bar = '<button class="btn pri" data-act="add-order" data-n="' + n + '">Adicionar itens</button>';
+    body = '<div class="empty"><b>Nenhum pedido ainda</b>Lance o primeiro pedido desta mesa.</div>' +
+      (st.canOperate ? '<div style="text-align:center"><button class="link" data-act="release" data-n="' + n + '">Liberar mesa sem pedidos</button></div>' : '');
+    if (st.canOperate) bar = '<button class="btn pri" data-act="add-order" data-n="' + n + '">Adicionar itens</button>';
   } else {
     body = os.map(o => '<section class="card"><header><span><b>Pedido #' + esc(o.id) + '</b> · ' + clock(o.at) + '</span><span>' + esc(o.by || '') + '</span></header>' +
-      o.items.map((x, i) => '<button class="item" data-act="edit-item" data-oid="' + esc(o.id) + '" data-idx="' + i + '"><span class="q">' + esc(x.qty) + '×</span><span class="n">' + esc(x.name) +
+      o.items.map((x, i) => '<' + (st.canOperate ? 'button class="item" data-act="edit-item" data-oid="' + esc(o.id) + '" data-idx="' + i + '"' : 'div class="item"') + '><span class="q">' + esc(x.qty) + '×</span><span class="n">' + esc(x.name) +
         (x.det || []).map(d => '<span class="d">' + esc(d) + '</span>').join('') + (x.obs ? '<span class="o">Obs.: ' + esc(x.obs) + '</span>' : '') +
-        '</span><span class="p">' + money(x.qty * x.price) + '</span></button>').join('') + '</section>').join('');
+        '</span><span class="p">' + money(x.qty * x.price) + '</span></' + (st.canOperate ? 'button' : 'div') + '>').join('') + '</section>').join('');
     const sub = os.reduce((s, o) => s + Number(o.sub ?? 0), 0), svc = os.reduce((s, o) => s + Number(o.svc || 0), 0);
-    body += '<div class="card totals"><div><span>Itens</span><span>' + money(sub) + '</span></div>' + (svc ? '<div><span>Serviço (' + esc(S.menu.svc) + '%)</span><span>' + money(svc) + '</span></div><button class="link" data-act="remove-service" data-n="' + n + '">Retirar taxa de serviço</button>' : os.some(o => o.serviceWaivedByWaiter) ? '<div><span>Serviço não cobrado</span><span>' + money(0) + '</span></div>' : '') + '<div class="tot"><span>Total da conta</span><span>' + money(st.total) + '</span></div></div>';
+    body += '<div class="card totals"><div><span>Itens</span><span>' + money(sub) + '</span></div>' + (svc ? '<div><span>Serviço (' + esc(S.menu.svc) + '%)</span><span>' + money(svc) + '</span></div>' + (st.canOperate ? '<button class="link" data-act="remove-service" data-n="' + n + '">Retirar taxa de serviço</button>' : '') : os.some(o => o.serviceWaivedByWaiter) ? '<div><span>Serviço não cobrado</span><span>' + money(0) + '</span></div>' : '') + '<div class="tot"><span>Total da conta</span><span>' + money(st.total) + '</span></div></div>';
     if (st.key === 'ocupada') {
-      bar = '<button class="btn" data-act="add-order" data-n="' + n + '">Adicionar itens</button><button class="btn ember" data-act="ask-close" data-n="' + n + '">Pedir a conta</button>';
+      if (st.canOperate) bar = '<button class="btn" data-act="add-order" data-n="' + n + '">Adicionar itens</button><button class="btn ember" data-act="ask-close" data-n="' + n + '">Pedir a conta</button>';
     } else {
       const ps = printStep(os), checked = st.key === 'conferida', o0 = os.find(x => x.billCheckedAt) || {};
       body += '<section class="card"><header><span><b>Fechamento da conta</b></span><span>' + esc((os.find(x => x.closeRequestedAt) || {}).closeRequestedBy || '') + ' · ' + clock((os.find(x => x.closeRequestedAt) || {}).closeRequestedAt) + '</span></header><ol class="steps">' +
         '<li class="' + ps.cls + '"><span class="nb">' + (ps.cls === 'done' ? '✓' : '1') + '</span><div><b>' + ps.t + '</b><span>' + ps.d + '</span></div></li>' +
         '<li class="' + (checked ? 'done' : 'now') + '"><span class="nb">' + (checked ? '✓' : '2') + '</span><div><b>' + (checked ? 'Conta conferida com o cliente' : 'Conferir o valor com o cliente') + '</b><span>' + (checked ? 'Pagamento previsto: ' + esc(o0.payPref || 'não informado') : 'Leve a comanda à mesa e confirme o valor.') + '</span></div></li>' +
         '<li class="' + (checked ? 'now' : '') + '"><span class="nb">3</span><div><b>Pagamento e baixa</b><span>' + (checked ? 'O caixa foi avisado. Você também pode receber aqui.' : 'Receba o pagamento aqui ou avise o caixa.') + '</span></div></li></ol></section>' +
-        '<div style="text-align:center">' + (checked ? '' : '<button class="link" data-act="checked" data-n="' + n + '">Prefere que o caixa dê a baixa? Avisar o caixa</button><br>') + '<button class="link" data-act="reopen" data-n="' + n + '">Reabrir a mesa para alterações</button></div>';
-      bar = '<button class="btn" data-act="reprint" data-n="' + n + '">Imprimir de novo</button><button class="btn sage" data-act="pay" data-n="' + n + '">Receber pagamento</button>';
+        (st.canOperate ? '<div style="text-align:center">' + (checked ? '' : '<button class="link" data-act="checked" data-n="' + n + '">Prefere que o caixa dê a baixa? Avisar o caixa</button><br>') + '<button class="link" data-act="reopen" data-n="' + n + '">Reabrir a mesa para alterações</button></div>' : '');
+      if (st.canOperate) bar = '<button class="btn" data-act="reprint" data-n="' + n + '">Imprimir de novo</button><button class="btn sage" data-act="pay" data-n="' + n + '">Receber pagamento</button>';
     }
   }
-  $('view').innerHTML = hero + body + '<div class="bar">' + bar + '</div>';
+  $('view').innerHTML = hero + lockNotice + body + '<div class="bar">' + bar + '</div>';
 }
 
 async function removeService(n) {
+  if (!canOperateMesa(S, n)) return toast(mesaLockMessage(S, n), 'warn');
   if (busy || printing.has(n)) return toast('Aguarde a conclusão da impressão antes de alterar a conta.', 'warn');
   const local = mesaOrders(n);
   if (!local.length) return toast('A mesa não tem pedidos em aberto.', 'warn');
@@ -701,6 +730,7 @@ async function removeService(n) {
   const ok = await confirmDialog('Retirar taxa de serviço?', 'Será removido ' + money(service / 100) + ' da mesa ' + n + '.' + (wasRequested ? ' A pré-conta anterior deixará de valer e deverá ser impressa novamente.' : '') + ' A taxa também não será cobrada nos próximos itens desta mesa.', 'Retirar taxa');
   if (!ok) return;
   const changed = await run(() => mutate(D => {
+    requireMesaAccess(D, n);
     const orders = mesaOrdersIn(D, n);
     if (JSON.stringify(orders) !== snapshot) throw new UserErr('A conta mudou em outro aparelho. Confira o novo valor e tente novamente.');
     if (orders.some(o => o.closePrint === 'enviando' && Date.now() - (o.closePrintStartedAt || o.closeRequestedAt || 0) <= 70000)) {
@@ -730,11 +760,13 @@ async function removeService(n) {
 }
 
 async function askClose(n) {
+  if (!canOperateMesa(S, n)) return toast(mesaLockMessage(S, n), 'warn');
   const ok = await confirmDialog('Pedir a conta da mesa ' + n + '?', 'A pré-conta será impressa no caixa. Você leva até a mesa para conferir o valor com o cliente.', 'Pedir a conta');
   if (!ok) return;
   await requestClose(n, false);
 }
 async function requestClose(n, reprint) {
+  if (!canOperateMesa(S, n)) return toast(mesaLockMessage(S, n), 'warn');
   if (busy) return;
   if (printing.has(n)) return toast('A impressão da mesa ' + n + ' já está em andamento.', 'warn');
   const local = mesaOrders(n);
@@ -743,6 +775,7 @@ async function requestClose(n, reprint) {
   toast(reprint ? 'Reenviando para a impressora do caixa…' : 'Pedindo a conta. Enviando para o caixa…');
   try {
     const orders = await run(() => mutate(D => {
+      requireMesaAccess(D, n);
       const os = mesaOrdersIn(D, n);
       if (!os.length) throw new UserErr('A mesa ' + n + ' não tem pedidos em aberto.');
       const now = Date.now();
@@ -755,6 +788,7 @@ async function requestClose(n, reprint) {
     if (!orders) return;
     const result = await printBill(createBill(n, orders));
     const updated = await run(() => mutate(D => {
+      requireMesaAccess(D, n);
       mesaOrdersIn(D, n).filter(o => o.closeRequestedAt).forEach(o => { o.closePrint = result; o.closePrintAt = Date.now(); });
       return true;
     }));
@@ -773,8 +807,10 @@ function checkedSheet(n) {
     '</div><div class="sheet-foot"><button class="btn" data-act="close-sheet">Voltar</button><button class="btn sage" data-act="do-checked" data-n="' + n + '">Avisar o caixa</button></div>');
 }
 async function doChecked(n) {
+  if (!canOperateMesa(S, n)) return toast(mesaLockMessage(S, n), 'warn');
   const method = window.__pay || '';
   const r = await run(() => mutate(D => {
+    requireMesaAccess(D, n);
     const os = mesaOrdersIn(D, n).filter(o => o.closeRequestedAt);
     if (!os.length) throw new UserErr('A conta desta mesa não está mais pedida. Peça a conta de novo.');
     const now = Date.now();
@@ -784,15 +820,18 @@ async function doChecked(n) {
   if (r) { closeSheet(); toast('Caixa avisado. Aguarde a baixa.'); }
 }
 async function reopen(n) {
+  if (!canOperateMesa(S, n)) return toast(mesaLockMessage(S, n), 'warn');
   const ok = await confirmDialog('Reabrir a mesa ' + n + '?', 'A conta pedida será cancelada. Para fechar, peça a conta de novo.', 'Reabrir');
   if (!ok) return;
-  const r = await run(() => mutate(D => { clearClose(mesaOrdersIn(D, n)); return true; }));
+  const r = await run(() => mutate(D => { requireMesaAccess(D, n); clearClose(mesaOrdersIn(D, n)); return true; }));
   if (r) toast('Mesa ' + n + ' reaberta.');
 }
 async function release(n) {
+  if (!canOperateMesa(S, n)) return toast(mesaLockMessage(S, n), 'warn');
   const ok = await confirmDialog('Liberar a mesa ' + n + '?', 'Ela volta a ficar livre.', 'Liberar');
   if (!ok) return;
   const r = await run(() => mutate(D => {
+    requireMesaAccess(D, n);
     if (mesaOrdersIn(D, n).length) throw new UserErr('A mesa já tem pedidos.');
     delete D.mesaInfo[n]; return true;
   }));
@@ -820,6 +859,7 @@ function calcPay(totalCents, lines) {
   return { payments: [...by].map(([method, amountCents]) => ({ method, amountCents })), cashReceivedCents: cash, changeCents: cash - cashApplied, remainingCents: totalCents - (cashApplied + other) };
 }
 function openPay(n) {
+  if (!canOperateMesa(S, n)) return toast(mesaLockMessage(S, n), 'warn');
   const os = mesaOrders(n);
   if (!os.length) return toast('A mesa ' + n + ' não tem pedidos em aberto.', 'warn');
   if (!caixaOpen(S)) return toast('O caixa está fechado. Peça ao caixa para abrir antes de receber.', 'warn');
@@ -879,6 +919,7 @@ async function confirmPay(n) {
   if (c.remainingCents !== 0) return toast('Ainda falta ' + money(c.remainingCents / 100) + ' para fechar a conta.', 'warn');
   const expected = payTotal;
   const r = await run(() => mutate(D => {
+    requireMesaAccess(D, n);
     if (!caixaOpen(D)) throw new UserErr('O caixa está fechado. Peça ao caixa para abrir antes de receber.');
     const orders = mesaOrdersIn(D, n);
     if (!orders.length) throw new UserErr('Os pedidos desta conta já foram pagos ou cancelados.');
@@ -914,6 +955,7 @@ async function openEditItem(oid, idx) {
   const o = S.orders.find(x => String(x.id) === String(oid)), it = o && o.items[idx];
   if (!o || !it || !isOpen(o)) return toast('O item não está mais disponível.', 'warn');
   const n = Number(o.mesa);
+  if (!canOperateMesa(S, n)) return toast(mesaLockMessage(S, n), 'warn');
   if (mesaOrders(n).some(x => x.closeRequestedAt)) {
     const ok = await confirmDialog('A conta já foi pedida', 'Para alterar, a conta pedida será cancelada e você precisará pedir a conta de novo.', 'Alterar mesmo assim');
     if (!ok) return;
@@ -935,6 +977,7 @@ async function saveItem(remove) {
   const r = await run(() => mutate(D => {
     const o = D.orders.find(x => String(x.id) === String(e.oid)), it = o && o.items && o.items[e.idx];
     if (!o || o.type !== 'MESA' || !isOpen(o) || !it) throw new UserErr('O item não está mais disponível.');
+    requireMesaAccess(D, Number(o.mesa));
     if (itemSig(it) !== e.sig) throw new UserErr('O pedido foi alterado em outro aparelho. Confira os itens e tente de novo.');
     const table = mesaOrdersIn(D, Number(o.mesa));
     if (table.some(x => x.closeRequestedAt)) { if (!window.__reopenOk) throw new UserErr('A conta desta mesa foi pedida. Reabra a mesa para alterar.'); clearClose(table); }
@@ -1001,6 +1044,11 @@ function buildCardapio() {
   if (pendingOrder && (pendingOrder.invalid || pendingOrder.params.p_table !== n)) {
     toast('Confirme o envio pendente antes de abrir outra mesa.', 'warn');
     go('mesas');
+    return;
+  }
+  if (!canOperateMesa(S, n)) {
+    toast(mesaLockMessage(S, n), 'warn');
+    go('mesa', n);
     return;
   }
   if (cartMesa !== n) { cart = []; cartMesa = n; cartMenuSig = ''; svcOn = Number(S.menu.svc) > 0; persistCart(); }
@@ -1123,6 +1171,7 @@ async function sendOrder() {
         throw new UserErr('O banco não confirmou a versão transacional de comandas. Confira a instalação no caixa.');
       }
       const fresh = readable(row.data);
+      requireMesaAccess(fresh, n);
       if (mesaOrdersIn(fresh, n).some(x => x.closeRequestedAt)) throw new UserErr('A conta foi pedida. Reabra a mesa antes de adicionar itens.');
       if (!cartMenuSig || cartMenuSig !== menuSignature(fresh.menu)) {
         throw new UserErr('O cardápio mudou. Remova os itens do carrinho e escolha novamente.');
