@@ -1015,6 +1015,11 @@ function menuItems() {
   M.customItems.forEach(it => out.push({ c: it.category, n: it.name, d: it.description || '', p: promo('custom:' + it.id, it.price), reg: it.price }));
   return out;
 }
+function hasMenuPrice(item) {
+  if (item.pz === 0) return S.menu.pt.some(price => Number(price) > 0);
+  if (item.pz === 1) return S.menu.pd.some(price => Number(price) > 0);
+  return Number(item.p) > 0;
+}
 function persistCart() { localStorage.setItem('gg_cart', JSON.stringify({ mesa: cartMesa, items: cart, menuSig: cartMenuSig, service: svcOn })); }
 function addCart(x) {
   if (cart.length && cartMenuSig !== menuSignature(S.menu)) {
@@ -1082,7 +1087,7 @@ function refreshMenuList() {
       return '<button class="mi" data-act="pizza-size" data-s="' + s + '" data-d="' + (doce ? 1 : 0) + '"><span><span class="n">Pizza ' + z + '</span><span class="d">Escolha os sabores depois do tamanho · até ' + (Number(M.mf[s]) || 4) + ' sabores</span></span><span class="right"><span class="p ' + (p !== prices[s] ? 'promo' : '') + '">' + money(p) + (p !== prices[s] ? ' · promoção' : '') + '</span><span class="add" aria-hidden="true">+</span></span></button>';
     }).join('') || '<div class="empty"><b>Sem preços de pizza</b>Defina os preços no PDV, em Cardápio / Preços.</div>';
   } else {
-    const list = all.filter(i => q ? norm(i.n).includes(q) : i.c === menuCat);
+    const list = all.filter(i => hasMenuPrice(i) && (q ? norm(i.n).includes(q) : i.c === menuCat));
     html = list.map(i => { lastItems.push(i); return rowOf(i, lastItems.length - 1); }).join('') || '<div class="empty"><b>Nada encontrado</b>Tente outro nome.</div>';
   }
   $('menu-list').innerHTML = html;
