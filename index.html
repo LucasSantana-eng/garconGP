@@ -414,10 +414,10 @@ async function mutate(fn) {
       const newAt = new Date().toISOString();
       let q = sb.from('app_state').update({ data: draft, updated_at: newAt }).eq('id', 'gp_state');
       q = data.updated_at ? q.eq('updated_at', data.updated_at) : q.is('updated_at', null);
-      const { data: rows, error: e2 } = await q.select('updated_at');
+      const { data: rows, error: e2 } = await q.select('data,updated_at');
       if (e2) throw e2;
       if (rows && rows.length) {
-        S = readable(draft); rev = rows[0].updated_at; setOnline(true);
+        S = readable(rows[0].data); rev = rows[0].updated_at; setOnline(true);
         pingPdv();
         render();
         return result;
@@ -470,12 +470,24 @@ async function askAgents() {
   try { await presenceCh.send({ type: 'broadcast', event: 'status-request', payload: {} }); } catch (e) { /* segue */ }
 }
 /* Avisa o PDV do caixa na hora, sem esperar a consulta periódica: ele busca o estado e imprime. */
-async function pingPdv() {
-  if (!presenceCh || !presenceReady) return;
+async function pingPdv(allowHttp = false) {
+  if ((!presenceCh || !presenceReady) && !allowHttp) return;
   try {
-    const status = await presenceCh.send({ type: 'broadcast', event: 'table-order-committed', payload: {} });
-    if (status !== 'ok') console.warn('Aviso imediato ao caixa não confirmado:', status);
+    if (presenceCh && presenceReady) {
+      const status = await presenceCh.send({ type: 'broadcast', event: 'table-order-committed', payload: {} });
+      if (status === 'ok') return;
+      console.warn('Aviso imediato ao caixa não confirmado:', status);
+    }
   } catch (e) { console.warn('Não foi possível avisar o caixa imediatamente:', e); }
+  if (!allowHttp) return;
+  try {
+    const response = await fetch(SB_URL + '/realtime/v1/api/broadcast', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY },
+      body: JSON.stringify({ messages: [{ topic: 'print-agent-presence', event: 'table-order-committed', payload: {} }] })
+    });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+  } catch (e) { console.warn('Aviso de impressão por HTTP não confirmado:', e); }
 }
 const warmBridge = () => { if (user) bridge('table_preview_status', { targetId: 'warmup', jobId: 'warmup' }).catch(() => {}); };
 async function bridge(action, extra) {
@@ -1137,45 +1149,50 @@ async function sendOrder() {
   const o = await run(async () => {
     if (pendingOrder && pendingOrder.invalid) throw new UserErr('Envio pendente inválido. Confira no caixa antes de continuar.');
     if (pendingOrder && String(pendingOrder.params.p_employee_id) !== String(user.id)) throw new UserErr('Entre com o funcionário que iniciou o envio pendente.');
-    if (!pendingOrder) {
-      const { data: row, error } = await sb.from('app_state').select('data,updated_at').eq('id', 'gp_state').single();
-      if (error) throw error;
-      if (!row || !row.data || row.data._tableOrderVersion !== 1 || !Number.isSafeInteger(row.data._revision)) {
-        throw new UserErr('O banco não confirmou a versão transacional de comandas. Confira a instalação no caixa.');
+    for (let attempt = 0; ; attempt++) {
+      if (!pendingOrder) {
+        if (!S || S._tableOrderVersion !== 1 || !Number.isSafeInteger(S._revision)) {
+          throw new UserErr('O banco não confirmou a versão transacional de comandas. Confira a instalação no caixa.');
+        }
+        if (mesaOrdersIn(S, n).some(x => x.closeRequestedAt)) throw new UserErr('A conta foi pedida. Reabra a mesa antes de adicionar itens.');
+        if (!cartMenuSig || cartMenuSig !== menuSignature(S.menu)) {
+          throw new UserErr('O cardápio mudou. Remova os itens do carrinho e escolha novamente.');
+        }
+        if (!window.crypto || !window.crypto.getRandomValues) throw new UserErr('Abra o aplicativo em HTTPS para enviar pedidos com segurança.');
+        const bytes = window.crypto.getRandomValues(new Uint8Array(16));
+        bytes[6] = (bytes[6] & 15) | 64; bytes[8] = (bytes[8] & 63) | 128;
+        const hex = Array.from(bytes, value => value.toString(16).padStart(2, '0')).join('');
+        const requestId = window.crypto.randomUUID ? window.crypto.randomUUID() : `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+        const params = {
+          p_request_id: requestId, p_revision: S._revision,
+          p_employee_id: String(user.id), p_table: n, p_items: clone(cart), p_service: svcOn
+        };
+        pendingOrder = { params };
+        localStorage.setItem(PENDING_KEY, JSON.stringify(pendingOrder));
       }
-      const fresh = readable(row.data);
-      if (mesaOrdersIn(fresh, n).some(x => x.closeRequestedAt)) throw new UserErr('A conta foi pedida. Reabra a mesa antes de adicionar itens.');
-      if (!cartMenuSig || cartMenuSig !== menuSignature(fresh.menu)) {
-        throw new UserErr('O cardápio mudou. Remova os itens do carrinho e escolha novamente.');
+      const { data: order, error } = await sb.rpc('submit_table_order', { ...pendingOrder.params, p_pin: String(user.pin || '') });
+      if (error) {
+        if (error.code === '40001' && attempt === 0) {
+          await loadState();
+          localStorage.removeItem(PENDING_KEY);
+          pendingOrder = null;
+          continue;
+        }
+        if (['40001', '22023', '22P02', 'PGRST202'].includes(error.code)) {
+          localStorage.removeItem(PENDING_KEY);
+          pendingOrder = null;
+          await loadState();
+          throw new UserErr(error.message || 'O pedido foi recusado. Confira os itens e tente novamente.');
+        }
+        throw new Error('Envio sem confirmação. Confira no caixa e repita o envio para confirmar: ' + error.message);
       }
-      if (!window.crypto || !window.crypto.getRandomValues) throw new UserErr('Abra o aplicativo em HTTPS para enviar pedidos com segurança.');
-      const bytes = window.crypto.getRandomValues(new Uint8Array(16));
-      bytes[6] = (bytes[6] & 15) | 64; bytes[8] = (bytes[8] & 63) | 128;
-      const hex = Array.from(bytes, value => value.toString(16).padStart(2, '0')).join('');
-      const requestId = window.crypto.randomUUID ? window.crypto.randomUUID() : `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-      const params = {
-        p_request_id: requestId, p_revision: fresh._revision,
-        p_employee_id: String(user.id), p_table: n, p_items: clone(cart), p_service: svcOn
-      };
-      pendingOrder = { params };
-      localStorage.setItem(PENDING_KEY, JSON.stringify(pendingOrder));
+      if (!order || !order.id) throw new Error('Envio sem confirmação. Confira no caixa e repita o envio para confirmar.');
+      pingPdv(true);
+      localStorage.removeItem(PENDING_KEY);
+      pendingOrder = null;
+      try { await loadState(); } catch (e) { console.error('Pedido confirmado, mas não foi possível atualizar a mesa:', e); toast('Pedido confirmado. Atualize a mesa para conferir.', 'warn'); }
+      return order;
     }
-    const { data: order, error } = await sb.rpc('submit_table_order', { ...pendingOrder.params, p_pin: String(user.pin || '') });
-    if (error) {
-      if (['40001', '22023', '22P02', 'PGRST202'].includes(error.code)) {
-        localStorage.removeItem(PENDING_KEY);
-        pendingOrder = null;
-        await loadState();
-        throw new UserErr(error.message || 'O pedido foi recusado. Confira os itens e tente novamente.');
-      }
-      throw new Error('Envio sem confirmação. Confira no caixa e repita o envio para confirmar: ' + error.message);
-    }
-    if (!order || !order.id) throw new Error('Envio sem confirmação. Confira no caixa e repita o envio para confirmar.');
-    localStorage.removeItem(PENDING_KEY);
-    pendingOrder = null;
-    pingPdv();
-    try { await loadState(); } catch (e) { console.error('Pedido confirmado, mas não foi possível atualizar a mesa:', e); toast('Pedido confirmado. Atualize a mesa para conferir.', 'warn'); }
-    return order;
   });
   if (o) { cart = []; cartMenuSig = ''; persistCart(); toast('Itens enviados para a comanda #' + o.id + '. Confira a impressão na cozinha.'); go('mesa', n); }
 }
